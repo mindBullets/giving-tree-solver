@@ -1,5 +1,6 @@
 import pandas as pd
 from geopy.geocoders import Nominatim
+from geopy.extra.rate_limiter import RateLimiter
 
 # read the csv, drop empty cols and rows
 families = pd.read_csv('fixtures/families-fake.csv', encoding='utf-8-sig')
@@ -20,9 +21,12 @@ print(deliveries.columns.tolist())
 # convert one address to lat long
 # wait up to 10s since the free server can be slow
 geolocator = Nominatim(user_agent="giving-tree-route-prototype", timeout=10)
-current = deliveries.iloc[0]
-location = geolocator.geocode(current['Address'])
-if location is None:
-    print(f"Location cannot be found. Verify address at {current['Code']}: {current['Address']}")
-else:
-    print(f"{location.address} -> Lat: {location.latitude} Long: {location.longitude}")
+
+geocodeRateLimited = RateLimiter(geolocator.geocode, min_delay_seconds=1)
+
+for _, row in deliveries.iterrows():
+    location = geocodeRateLimited(row['Address'])
+    if location is None:
+        print(f"{row['Code']}: Location cannot be found. Verify address: {row['Address']}")
+    else:
+        print(f"{row['Code']}: {location.address} -> Lat: {location.latitude} Long: {location.longitude}")

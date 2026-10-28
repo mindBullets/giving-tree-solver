@@ -66,8 +66,10 @@ Done:
 - Synthetic test file `fixtures/families-fake.csv` (safe to commit): same columns, BOM and trailing blank rows as the real export. 13 fake families at public places. Edge cases: accented name (T-2), quoted comma (T-3), line break inside a field (T-5, so `wc -l` says 18 but there are 13 records), unit numbers written two ways at one address (T-8/T-12), Pick Up (T-9), fake address (T-10), far away in Sacramento (T-11), missing address (T-13).
 - First git commit `201d749` (deleted the `main.py` placeholder first).
 
+- `scripts/geocode.py` pieces 1–4 done: load fixture with `utf-8-sig`, drop blank rows/columns, flag pickups (case/space-insensitive) and keep deliveries (12 of 13), geocode one family with a 10s timeout, guard `None` with a message naming Code and address. `"Pickup"` without a space still isn't matched.
+
 Next, in order:
-5. I write `scripts/geocode.py`, built and tested against `fixtures/families-fake.csv` first: read the CSV, geocode every address, write a new CSV with latitude, longitude, the matched address and a status column. Requirements: geopy's `RateLimiter` at one request per second; handle `geocode()` returning `None`; skip rows that already have coordinates so reruns only retry failures; flag addresses outside a configurable radius of the church for the chair to review.
+5. Finish `scripts/geocode.py` (piece 5: loop all families with `RateLimiter`; 6: save output CSV and skip already-geocoded rows; 7: flag far-from-church), built and tested against `fixtures/families-fake.csv` first: read the CSV, geocode every address, write a new CSV with latitude, longitude, the matched address and a status column. Requirements: geopy's `RateLimiter` at one request per second; handle `geocode()` returning `None`; skip rows that already have coordinates so reruns only retry failures; flag addresses outside a configurable radius of the church for the chair to review.
 
 Test script (an example I was given, fine to use as is):
 ```python

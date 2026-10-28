@@ -34,6 +34,12 @@ Review in context first: when a due concept fits the current task, I apply it th
 | Boolean mask `df[mask]`, `~` flips it | Keeping delivery families, dropping pickups | 1 | 2026-10-28 | 2026-10-29 |
 | Methods return new values: reassign or use inline | Any pandas cleanup line that "does nothing" | 1 | 2026-10-28 | 2026-10-29 |
 | `.str` accessor + normalization (`lower`, `strip`) | Matching messy text like "  Pick Up " | 1 | 2026-10-28 | 2026-10-29 |
+| Reading a traceback: bottom line first, then find my file | Any crash while running a script | 1 | 2026-10-28 | 2026-10-29 |
+| `None` and the guard clause `if x is None:` | Handling a failed geocode without crashing | 1 | 2026-10-28 | 2026-10-29 |
+| `.iloc[n]` picks a row by position | Grabbing one family to test with | 1 | 2026-10-28 | 2026-10-29 |
+| Network calls fail: timeouts | Calling Nominatim or OSRM | 1 | 2026-10-28 | 2026-10-29 |
+| First-class functions: `f` (the function) vs. `f()` (call it) | Passing `geolocator.geocode` to `RateLimiter`; later `.apply(func)` | 1 | 2026-10-28 | 2026-10-29 |
+| Wrapper: a function that takes a function and returns a new one | Explaining what `RateLimiter` gives back | 1 | 2026-10-28 | 2026-10-29 |
 | `grep -c` | Counting matching rows in a CSV without printing them | 1 | 2026-10-27 | 2026-10-28 |
 | Regex anchors `^` `$` are positions, not characters | Writing a pattern that must match the whole line | 1 | 2026-10-27 | 2026-10-28 |
 | Regex quantifiers `*` `+` repeat only the thing to their left | Reading or writing any pattern with `*` or `+` | 1 | 2026-10-27 | 2026-10-28 |
@@ -41,4 +47,4 @@ Review in context first: when a due concept fits the current task, I apply it th
 
 Regex is hard for me: revisit steadily, but at most 1 regex review per session so it doesn't derail solver work. Pandas string filters (`str.contains`) in step 5 are a natural place to apply it.
 
-Python syntax is also new to me: reinforce it every session by having me write the line, not just read it. Compare to Java (CIS 254) where it helps. Python syntax reviews don't count toward the 3-per-session cap when they come up naturally while I write code.
+Python syntax is also new to me: reinforce it every session by having me write the line, not just read it. Compare to Java (CIS 254) where it helps. Passing functions around is new to me: build comfort steadily with small, real uses (`RateLimiter`, `.apply`, `key=` in sorting, OR-Tools callbacks) rather than abstract drills. Python syntax reviews don't count toward the 3-per-session cap when they come up naturally while I write code.
