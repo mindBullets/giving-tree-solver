@@ -7,20 +7,38 @@ Review in context first: when a due concept fits the current task, I apply it th
 | Concept | Apply it by | Interval | Last reviewed | Next due |
 |---|---|---|---|---|
 | Virtual environment | Explaining why a package "isn't found" or checking which interpreter VS Code uses | 1 | 2026-10-27 | 2026-10-28 |
-| `uv run` | Running any project script | 1 | 2026-10-27 | 2026-10-28 |
+| `uv run` | Running any project script | 1 | 2026-10-28 | 2026-10-29 |
 | `uv add` / `uv sync` | Adding a package (e.g. OR-Tools) or restoring `.venv` | 1 | 2026-10-27 | 2026-10-28 |
 | Manifest vs. lockfile (`pyproject.toml` vs. `uv.lock`) | Explaining what changed after `uv add`, or what to commit | 1 | 2026-10-27 | 2026-10-28 |
-| Pipe `\|` | Chaining commands, e.g. inspecting the CSV | 1 | 2026-10-27 | 2026-10-28 |
+| Pipe `\|` | Chaining commands, e.g. inspecting the CSV | 3 | 2026-10-28 | 2026-10-31 |
 | `tee` | Saving script output while still seeing it | 1 | 2026-10-27 | 2026-10-28 |
 | stdout vs. stderr, `2>&1` | Capturing errors from a failing script | 1 | 2026-10-27 | 2026-10-28 |
 | `>` vs. `>>` | Writing or appending output to a file | 1 | 2026-10-27 | 2026-10-28 |
 | `rm -i` (permanent delete, confirm first) | Cleaning up throwaway output files | 1 | 2026-10-27 | 2026-10-28 |
 | `wc -l` counts lines, not records | Sanity-checking a CSV's row count vs. pandas | 3 | 2026-10-28 | 2026-10-31 |
-| Character encoding, UTF-8, BOM | Reading the families CSV in pandas (`utf-8-sig`) | 1 | 2026-10-27 | 2026-10-28 |
+| Character encoding, UTF-8, BOM | Reading the families CSV in pandas (`utf-8-sig`) | 1 | 2026-10-28 | 2026-10-29 |
+| Relative paths resolve from `pwd`, not the script's folder | Writing file paths in scripts run from `solver/` | 1 | 2026-10-28 | 2026-10-29 |
 | `mv` renames as well as moves | Renaming exports or moving files between folders | 1 | 2026-10-27 | 2026-10-28 |
+| Git's three areas: working dir → staging → commit | Every commit: `git add`, `git status`, `git commit` | 1 | 2026-10-28 | 2026-10-29 |
+| `git add .` respects `.gitignore`; check `git status` before commit | Committing without leaking `data/` or `.env` | 1 | 2026-10-28 | 2026-10-29 |
+| Line endings: CRLF (Windows) vs. LF | Reading git's CRLF warning; files from Excel or the solver | 1 | 2026-10-28 | 2026-10-29 |
+| Python blocks: `:` + indentation | Every `if`, `for`, `def` I write | 1 | 2026-10-28 | 2026-10-29 |
+| Python function call: positional args, keyword args (`how="all"`) | Calling pandas/geopy functions with options | 1 | 2026-10-28 | 2026-10-29 |
+| Method chaining, read left to right (`books.columns.tolist()`) | Reading or writing any pandas line with several dots | 1 | 2026-10-28 | 2026-10-29 |
+| f-strings `f"{x}"` | Printing progress and status messages | 1 | 2026-10-28 | 2026-10-29 |
+| list `[]` vs. dict `{}` | Holding results, config settings, JSON contract | 1 | 2026-10-28 | 2026-10-29 |
+| DataFrame vs. Series vs. Index | Pulling a column or the column names | 1 | 2026-10-28 | 2026-10-29 |
+| `dropna(how="all")` vs. `how="any"` | Removing the blank comma rows without losing families | 1 | 2026-10-28 | 2026-10-29 |
+| `to_csv` overwrites silently; `index=False` | Writing the geocoded output file | 1 | 2026-10-28 | 2026-10-29 |
+| `git restore <file>` discards uncommitted changes | Undoing a bad edit to a committed file (e.g. Excel re-saving the fixture) | 1 | 2026-10-28 | 2026-10-29 |
+| Boolean mask `df[mask]`, `~` flips it | Keeping delivery families, dropping pickups | 1 | 2026-10-28 | 2026-10-29 |
+| Methods return new values: reassign or use inline | Any pandas cleanup line that "does nothing" | 1 | 2026-10-28 | 2026-10-29 |
+| `.str` accessor + normalization (`lower`, `strip`) | Matching messy text like "  Pick Up " | 1 | 2026-10-28 | 2026-10-29 |
 | `grep -c` | Counting matching rows in a CSV without printing them | 1 | 2026-10-27 | 2026-10-28 |
 | Regex anchors `^` `$` are positions, not characters | Writing a pattern that must match the whole line | 1 | 2026-10-27 | 2026-10-28 |
 | Regex quantifiers `*` `+` repeat only the thing to their left | Reading or writing any pattern with `*` or `+` | 1 | 2026-10-27 | 2026-10-28 |
 | Regex `.` wildcard, `.*` | Matching "anything" between two known parts | 1 | 2026-10-27 | 2026-10-28 |
 
 Regex is hard for me: revisit steadily, but at most 1 regex review per session so it doesn't derail solver work. Pandas string filters (`str.contains`) in step 5 are a natural place to apply it.
+
+Python syntax is also new to me: reinforce it every session by having me write the line, not just read it. Compare to Java (CIS 254) where it helps. Python syntax reviews don't count toward the 3-per-session cap when they come up naturally while I write code.

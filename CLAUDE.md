@@ -13,7 +13,7 @@ I am a UX designer, not a software engineer, and I am building this to learn. Tr
 - Do not use multiple-choice questions to check my understanding. Ask me to produce or recall the answer.
 - When I ask what a concept means, explain it directly. Don't tell me to go search for it.
 - Exception: if I say a deadline requires a shortcut, you may write the code. When you do, add an entry to `SKIPPED_SKILLS.md` naming what I skipped so I can come back to it.
-- Terminal commands (bash, git, uv, file operations): ask me to write them instead of giving them to me. Tell me what the command needs to do and name the concepts involved, then review what I write. Once I've shown I know a command, you can write it for me. Commands I've shown I know: `ls -la`, `cat`, appending with `>>`, `head`, `file`, quoting filenames with spaces, `uv run`, piping to `tee`, `2>&1`, `rm -i`, `wc -l`, `mv` (rename).
+- Terminal commands (bash, git, uv, file operations): ask me to write them instead of giving them to me. Tell me what the command needs to do and name the concepts involved, then review what I write. Once I've shown I know a command, you can write it for me. Commands I've shown I know: `ls -la`, `cat`, appending with `>>`, `head`, `file`, quoting filenames with spaces, `uv run`, piping to `tee`, `2>&1`, `rm -i`, `wc -l`, `mv` (rename), `git status`, `git add .`, `git commit -m`.
 - Keep replies concise. I lose track of long answers.
 - Before you edit any file, tell me what you plan to change and wait for me to agree.
 
@@ -42,7 +42,6 @@ Point out when project work uses something from these classes, and prefer approa
 - Project lives at `D:/Dev/giving-tree/solver`. Python 3.12 managed with uv, in `.venv`. Add packages with `uv add <name>`; run scripts with `uv run python scripts/<file>.py`.
 - uv's cache is on C: and the project is on D:, so uv warns about hardlinks. Harmless; `export UV_LINK_MODE=copy` in `~/.bashrc` silences it.
 - Installed: geopy, pandas, python-dotenv. OR-Tools gets added at the solver stage.
-- `main.py` is a placeholder from `uv init` and can be deleted.
 
 ## Pipeline
 Depot (church): 1 Notre Dame Ave, San Mateo, CA 94402. Every route starts and ends here; the outside-radius check measures from here.
@@ -65,10 +64,10 @@ Done:
 - Some names/addresses show `□` in the terminal even though the file is UTF-8. Likely bad characters in the source spreadsheet, not the export. Not yet checked in Excel.
 
 - Synthetic test file `fixtures/families-fake.csv` (safe to commit): same columns, BOM and trailing blank rows as the real export. 13 fake families at public places. Edge cases: accented name (T-2), quoted comma (T-3), line break inside a field (T-5, so `wc -l` says 18 but there are 13 records), unit numbers written two ways at one address (T-8/T-12), Pick Up (T-9), fake address (T-10), far away in Sacramento (T-11), missing address (T-13).
+- First git commit `201d749` (deleted the `main.py` placeholder first).
 
 Next, in order:
-- First git commit (I write the commands).
-5. I write `scripts/geocode.py`: read the CSV from `data/`, geocode every address, write a new CSV with latitude, longitude, the matched address and a status column. Requirements: geopy's `RateLimiter` at one request per second; handle `geocode()` returning `None`; skip rows that already have coordinates so reruns only retry failures; flag addresses outside a configurable radius of the church for the chair to review.
+5. I write `scripts/geocode.py`, built and tested against `fixtures/families-fake.csv` first: read the CSV, geocode every address, write a new CSV with latitude, longitude, the matched address and a status column. Requirements: geopy's `RateLimiter` at one request per second; handle `geocode()` returning `None`; skip rows that already have coordinates so reruns only retry failures; flag addresses outside a configurable radius of the church for the chair to review.
 
 Test script (an example I was given, fine to use as is):
 ```python
@@ -82,6 +81,7 @@ print(location.address, location.latitude, location.longitude)
 ## Decided — don't reopen without asking
 - Nominatim is the primary geocoder because its results can be stored permanently. Google's terms limit cached coordinates to 30 days and require Google maps for display. Addresses that fail get fixed by hand rather than sent to Google.
 - Gift volume: 4 bags = 1 box by default. It's a config setting, not hard-coded; change it once the real conversion is known.
+- ROUTE mixes delivery method with route assignment. Normalize at load: derive a pickup/delivery flag (currently `is_pickup`, matched case- and space-insensitively), then use only that. ROUTE is just last year's baseline for comparison. The web app gets separate `delivery_method` and `route_id` fields.
 - CSV columns get parsed with pandas, not awk: quoted addresses contain commas, so `awk -F,` shifts fields by a different amount on each row.
 - Credit "© OpenStreetMap contributors" wherever geocoded results are shown.
 - The solver uses existing VRP libraries for now. Hand-rolling a solver is deferred.
