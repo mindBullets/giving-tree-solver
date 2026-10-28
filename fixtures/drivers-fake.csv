@@ -1,0 +1,16 @@
+driver_id,name,phone,vehicle,capacity_boxes,confirmed
+D-01,Test Driver Avery,650 555-0201,sedan,2,yes
+D-02,Test Driver Blake,650 555-0202,sedan,2,yes
+D-03,Test Driver Casey,650 555-0203,SUV,4,yes
+D-04,Test Driver Devon,650 555-0204,sedan,2,yes
+D-05,Test Driver Emery,650 555-0205,hatchback,2,yes
+D-06,Test Driver Finley,650 555-0206,sedan,2,yes
+D-07,Test Driver Gray,650 555-0207,minivan,3,yes
+D-08,Test Driver Harper,650 555-0208,sedan,2,yes
+D-09,Test Driver Indigo,650 555-0209,sedan,2,no
+D-10,Test Driver Jordan,650 555-0210,sedan,2,yes
+D-11,Test Driver Kendall,650 555-0211,hatchback,2,yes
+D-12,Test Driver Logan,650 555-0212,pickup,5,yes
+D-13,Test Driver Morgan,650 555-0213,sedan,,yes
+D-14,Test Driver Noel,650 555-0214,sedan,2,yes
+D-15,Test Driver Oakley,650 555-0215,sedan,2,yes

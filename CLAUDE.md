@@ -33,7 +33,7 @@ Point out when project work uses something from these classes, and prefer approa
 ## Data rules
 - Real family data stays in `data/`, which is git-ignored. Never move it, copy it elsewhere, print full rows into chat, or include it in commits.
 - Don't open or read files in `data/` yourself. Ask me to run commands and tell you the result.
-- Develop and test against synthetic data until the parish approves using real data.
+- The parish approved using the real family data (2026-10-28). Still build and test each piece on the fixtures first, then run on `data/`. The rules above about not printing, copying or committing real rows still apply.
 - Never commit `.env` or API keys.
 
 ## Environment
@@ -67,9 +67,22 @@ Done:
 - First git commit `201d749` (deleted the `main.py` placeholder first).
 
 - `scripts/geocode.py` pieces 1–4 done: load fixture with `utf-8-sig`, drop blank rows/columns, flag pickups (case/space-insensitive) and keep deliveries (12 of 13), geocode one family with a 10s timeout, guard `None` with a message naming Code and address. `"Pickup"` without a space still isn't matched.
+- Piece 5 done: loops all deliveries through `RateLimiter` (1/sec, ~1s per family). Fixture run findings:
+  - T-13 (blank address): NaN became the text "nan" and geocoded to Nangarhar, Afghanistan. Silent failure.
+  - T-12 (`610 Elm St # B`): matched only "San Carlos" (city center). Silent failure.
+  - T-8 (`610 Elm St #B`): returned None. Unit numbers break Nominatim, and the real data has many.
+  - T-10 (fake street): None, as expected. T-11 (Sacramento): geocoded correctly but ~80 miles away.
+  - Lesson: a non-None result isn't necessarily right; validate after geocoding too.
+
+- Fake drivers in `fixtures/drivers-fake.csv`: 15 drivers, 12 standard (2 boxes) and 3 large (minivan 3, SUV 4, pickup 5 boxes). Edge cases: D-09 not confirmed (exclude), D-13 blank capacity (default to standard). 14 confirmed drivers vs. 12 fake deliveries also exercises the "more drivers than stops" relaxation of the minimum-stops rule.
 
 Next, in order:
-5. Finish `scripts/geocode.py` (piece 5: loop all families with `RateLimiter`; 6: save output CSV and skip already-geocoded rows; 7: flag far-from-church), built and tested against `fixtures/families-fake.csv` first: read the CSV, geocode every address, write a new CSV with latitude, longitude, the matched address and a status column. Requirements: geopy's `RateLimiter` at one request per second; handle `geocode()` returning `None`; skip rows that already have coordinates so reruns only retry failures; flag addresses outside a configurable radius of the church for the chair to review.
+5. Finish `scripts/geocode.py`, tested against `fixtures/families-fake.csv` first:
+   a. Skip rows with a missing address before geocoding (`pd.isna`); mark them for review.
+   b. Strip unit numbers (`#B`, `# 4`, `Apt 2`) before geocoding; keep the original address for the driver. Regex practice.
+   c. Flag matches that aren't house-level (e.g. result is just a city).
+   d. Save to a new CSV with latitude, longitude, matched address and a status column; skip rows that already have coordinates so reruns only retry failures.
+   e. Flag addresses outside a configurable radius of the church for the chair to review.
 
 Test script (an example I was given, fine to use as is):
 ```python
@@ -82,6 +95,8 @@ print(location.address, location.latitude, location.longitude)
 
 ## Decided — don't reopen without asking
 - Nominatim is the primary geocoder because its results can be stored permanently. Google's terms limit cached coordinates to 30 days and require Google maps for display. Addresses that fail get fixed by hand rather than sent to Google.
+- Car capacity in boxes: standard is 2 (configurable default, also used when a driver's capacity is blank). Large is any capacity above 2, taken from that driver's own value. Real capacities are assumed correct.
+- Bags per family: 1 bag per kid by default (configurable). A staff-entered `# Bags` value overrides the estimate. Fixture T-2 (3 kids, `# Bags` = 2) tests the override.
 - Gift volume: 4 bags = 1 box by default. It's a config setting, not hard-coded; change it once the real conversion is known.
 - ROUTE mixes delivery method with route assignment. Normalize at load: derive a pickup/delivery flag (currently `is_pickup`, matched case- and space-insensitively), then use only that. ROUTE is just last year's baseline for comparison. The web app gets separate `delivery_method` and `route_id` fields.
 - CSV columns get parsed with pandas, not awk: quoted addresses contain commas, so `awk -F,` shifts fields by a different amount on each row.

@@ -38,6 +38,8 @@ Review in context first: when a due concept fits the current task, I apply it th
 | `None` and the guard clause `if x is None:` | Handling a failed geocode without crashing | 1 | 2026-10-28 | 2026-10-29 |
 | `.iloc[n]` picks a row by position | Grabbing one family to test with | 1 | 2026-10-28 | 2026-10-29 |
 | Network calls fail: timeouts | Calling Nominatim or OSRM | 1 | 2026-10-28 | 2026-10-29 |
+| Imports: `import x as y` vs. `from pkg.module import Name`; which names I need for geocoding | Writing the top of a new script from memory (pandas, Nominatim, RateLimiter) | 1 | 2026-10-28 | 2026-10-29 |
+| `for _, row in df.iterrows():` and tuple unpacking | Looping over families one row at a time | 1 | 2026-10-28 | 2026-10-29 |
 | First-class functions: `f` (the function) vs. `f()` (call it) | Passing `geolocator.geocode` to `RateLimiter`; later `.apply(func)` | 1 | 2026-10-28 | 2026-10-29 |
 | Wrapper: a function that takes a function and returns a new one | Explaining what `RateLimiter` gives back | 1 | 2026-10-28 | 2026-10-29 |
 | `grep -c` | Counting matching rows in a CSV without printing them | 1 | 2026-10-27 | 2026-10-28 |
