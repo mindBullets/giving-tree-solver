@@ -42,6 +42,11 @@ Review in context first: when a due concept fits the current task, I apply it th
 | `for _, row in df.iterrows():` and tuple unpacking | Looping over families one row at a time | 1 | 2026-10-28 | 2026-10-29 |
 | First-class functions: `f` (the function) vs. `f()` (call it) | Passing `geolocator.geocode` to `RateLimiter`; later `.apply(func)` | 1 | 2026-10-28 | 2026-10-29 |
 | Wrapper: a function that takes a function and returns a new one | Explaining what `RateLimiter` gives back | 1 | 2026-10-28 | 2026-10-29 |
+| `pd.isna(x)` + `continue` guard at top of loop | Skipping rows with missing data | 1 | 2026-10-28 | 2026-10-29 |
+| `repr()` shows a value's raw form (`nan` vs `'text'`) | Debugging by printing the input | 1 | 2026-10-28 | 2026-10-29 |
+| Naming: snake_case vars/functions, CapWords classes, UPPER_SNAKE constants | Naming anything new; config settings | 1 | 2026-10-28 | 2026-10-29 |
+| Module function (`pd.isna`) vs. object method (`df.isna()`) | Reading where a pandas call comes from | 1 | 2026-10-28 | 2026-10-29 |
+| Data minimization: print Code, not names | Any log or message touching real families | 1 | 2026-10-28 | 2026-10-29 |
 | `grep -c` | Counting matching rows in a CSV without printing them | 1 | 2026-10-27 | 2026-10-28 |
 | Regex anchors `^` `$` are positions, not characters | Writing a pattern that must match the whole line | 1 | 2026-10-27 | 2026-10-28 |
 | Regex quantifiers `*` `+` repeat only the thing to their left | Reading or writing any pattern with `*` or `+` | 1 | 2026-10-27 | 2026-10-28 |

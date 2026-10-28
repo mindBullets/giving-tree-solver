@@ -18,15 +18,20 @@ print(f"Delivering to {len(deliveries)} families")
 #print(len(families), "Families in this file")
 print(deliveries.columns.tolist())
 
-# convert one address to lat long
 # wait up to 10s since the free server can be slow
 geolocator = Nominatim(user_agent="giving-tree-route-prototype", timeout=10)
 
-geocodeRateLimited = RateLimiter(geolocator.geocode, min_delay_seconds=1)
+geocode_rate_limited = RateLimiter(geolocator.geocode, min_delay_seconds=1)
 
 for _, row in deliveries.iterrows():
-    location = geocodeRateLimited(row['Address'])
+    # empty address check
+    if pd.isna(row['Address']): 
+        print(f"{row['Code']}: Skipping, no address")
+        continue
+
+    # address is not na
+    location = geocode_rate_limited(row['Address'])
     if location is None:
         print(f"{row['Code']}: Location cannot be found. Verify address: {row['Address']}")
     else:
-        print(f"{row['Code']}: {location.address} -> Lat: {location.latitude} Long: {location.longitude}")
+        print(f"{row['Code']}: Raw address {repr(row['Address'])} Nominatim returned: {location.address} -> Lat: {location.latitude} Long: {location.longitude}")

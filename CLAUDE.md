@@ -78,7 +78,7 @@ Done:
 
 Next, in order:
 5. Finish `scripts/geocode.py`, tested against `fixtures/families-fake.csv` first:
-   a. Skip rows with a missing address before geocoding (`pd.isna`); mark them for review.
+   a. ✅ Done: missing addresses are skipped with `pd.isna` + `continue` and print the Code only (no names).
    b. Strip unit numbers (`#B`, `# 4`, `Apt 2`) before geocoding; keep the original address for the driver. Regex practice.
    c. Flag matches that aren't house-level (e.g. result is just a city).
    d. Save to a new CSV with latitude, longitude, matched address and a status column; skip rows that already have coordinates so reruns only retry failures.
