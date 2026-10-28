@@ -13,7 +13,7 @@ I am a UX designer, not a software engineer, and I am building this to learn. Tr
 - Do not use multiple-choice questions to check my understanding. Ask me to produce or recall the answer.
 - When I ask what a concept means, explain it directly. Don't tell me to go search for it.
 - Exception: if I say a deadline requires a shortcut, you may write the code. When you do, add an entry to `SKIPPED_SKILLS.md` naming what I skipped so I can come back to it.
-- Terminal commands (bash, git, uv, file operations): ask me to write them instead of giving them to me. Tell me what the command needs to do and name the concepts involved, then review what I write. Once I've shown I know a command, you can write it for me. Commands I've shown I know: `ls -la`, `cat`, appending with `>>`, `head`, `file`, quoting filenames with spaces, `uv run`, piping to `tee`, `2>&1`, `rm -i`, `wc -l`, `mv` (rename), `git status`, `git add .`, `git commit -m`.
+- Terminal commands (bash, git, uv, file operations): ask me to write them instead of giving them to me. Tell me what the command needs to do and name the concepts involved, then review what I write. Once I've shown I know a command, you can write it for me. Commands I've shown I know: `ls -la`, `cat`, appending with `>>`, `head`, `file`, quoting filenames with spaces, `uv run`, piping to `tee`, `2>&1`, `rm -i`, `wc -l`, `mv` (rename), `git status`, `git add .`, `git commit -m`, `git remote add`, `git push -u origin main`.
 - Keep replies concise. I lose track of long answers.
 - Before you edit any file, tell me what you plan to change and wait for me to agree.
 
@@ -75,6 +75,7 @@ Done:
   - Lesson: a non-None result isn't necessarily right; validate after geocoding too.
 
 - Fake drivers in `fixtures/drivers-fake.csv`: 15 drivers, 12 standard (2 boxes) and 3 large (minivan 3, SUV 4, pickup 5 boxes). Edge cases: D-09 not confirmed (exclude), D-13 blank capacity (default to standard). 14 confirmed drivers vs. 12 fake deliveries also exercises the "more drivers than stops" relaxation of the minimum-stops rule.
+- Pushed to private GitHub repo `mindBullets/giving-tree-solver` (remote `origin`, upstream set). After committing, `git push` uploads.
 
 Next, in order:
 5. Finish `scripts/geocode.py`, tested against `fixtures/families-fake.csv` first:

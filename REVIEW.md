@@ -47,6 +47,7 @@ Review in context first: when a due concept fits the current task, I apply it th
 | Naming: snake_case vars/functions, CapWords classes, UPPER_SNAKE constants | Naming anything new; config settings | 1 | 2026-10-28 | 2026-10-29 |
 | Module function (`pd.isna`) vs. object method (`df.isna()`) | Reading where a pandas call comes from | 1 | 2026-10-28 | 2026-10-29 |
 | Data minimization: print Code, not names | Any log or message touching real families | 1 | 2026-10-28 | 2026-10-29 |
+| Remote, `origin`, push, upstream (`-u`) | Backing up commits to GitHub after each session | 1 | 2026-10-28 | 2026-10-29 |
 | `grep -c` | Counting matching rows in a CSV without printing them | 1 | 2026-10-27 | 2026-10-28 |
 | Regex anchors `^` `$` are positions, not characters | Writing a pattern that must match the whole line | 1 | 2026-10-27 | 2026-10-28 |
 | Regex quantifiers `*` `+` repeat only the thing to their left | Reading or writing any pattern with `*` or `+` | 1 | 2026-10-27 | 2026-10-28 |
