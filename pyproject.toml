@@ -1,0 +1,11 @@
+[project]
+name = "solver"
+version = "0.1.0"
+description = "Outputs routes given a set of addresses"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "geopy>=2.5.0",
+    "pandas>=3.1.0",
+    "python-dotenv>=1.2.4",
+]

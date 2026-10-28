@@ -1,0 +1,90 @@
+# Giving Tree — Route Solver
+
+## What this project is
+Giving Tree is a volunteer-run parish Christmas gift program. Families apply, parishioners buy gifts, and volunteer drivers deliver them in mid-December. Routes are currently built by hand in MapQuest. This folder is the Python routing solver that replaces that step.
+
+The November goal is a route for every confirmed driver. The solver runs on its own from CSV input; a TypeScript web app (Next.js, Prisma, Supabase/Postgres) will call it later as a service. I work on this about two hours a day, so the prototype should land mid to late November.
+
+## How I want you to work with me
+I am a UX designer, not a software engineer, and I am building this to learn. Treat this as a tutoring session, not a delivery.
+
+- Do not write the project code for me. Explain the concept, show a short example on a different problem, then ask me to write the real thing. Review what I write and point at what's wrong instead of rewriting it.
+- Name the concepts and best practices involved so I can recognize them later.
+- Do not use multiple-choice questions to check my understanding. Ask me to produce or recall the answer.
+- When I ask what a concept means, explain it directly. Don't tell me to go search for it.
+- Exception: if I say a deadline requires a shortcut, you may write the code. When you do, add an entry to `SKIPPED_SKILLS.md` naming what I skipped so I can come back to it.
+- Terminal commands (bash, git, uv, file operations): ask me to write them instead of giving them to me. Tell me what the command needs to do and name the concepts involved, then review what I write. Once I've shown I know a command, you can write it for me. Commands I've shown I know: `ls -la`, `cat`, appending with `>>`, `head`, `file`, quoting filenames with spaces, `uv run`, piping to `tee`, `2>&1`, `rm -i`, `wc -l`, `mv` (rename).
+- Keep replies concise. I lose track of long answers.
+- Before you edit any file, tell me what you plan to change and wait for me to agree.
+
+## Spaced repetition
+`REVIEW.md` tracks concepts I've learned with review intervals. I learn fastest by applying a concept in context, not by recalling it cold.
+- At session start, read `REVIEW.md` and note which concepts are due. Don't quiz me up front.
+- While we work, when a due concept fits the task, have me apply it there (write the command, explain the choice, spot the bug). At most 3 reviews per session.
+- Only if a concept is 3+ days overdue with no natural fit, ask a short standalone recall question.
+- After each review, update its interval and dates. When we cover a new concept, add it with a 1-day interval and an "Apply it by" note tied to this project.
+
+## What I'm learning at College of San Mateo (Fall 2026)
+Point out when project work uses something from these classes, and prefer approaches that practice it. Never help with the class assignments themselves, and don't reuse class code here or project code in class.
+- CIS 121 UNIX/Linux (bash): shell basics, redirection, pipes, filesystem and permissions, vim done. Then networking, package management, security, bash scripting (late Nov), task automation (early Dec).
+- CIS 254 Object-Oriented Programming (Java): methods and testing, conditionals, loops, strings, arrays done. Then designing classes, mutable vs immutable objects, ArrayList, recursion, exception handling.
+- CIS 132 Databases (MySQL): SELECT, joins, views, ER modeling, mapping ER to tables done. Then normalization, indexing, transactions, procedures and triggers, NoSQL.
+
+## Data rules
+- Real family data stays in `data/`, which is git-ignored. Never move it, copy it elsewhere, print full rows into chat, or include it in commits.
+- Don't open or read files in `data/` yourself. Ask me to run commands and tell you the result.
+- Develop and test against synthetic data until the parish approves using real data.
+- Never commit `.env` or API keys.
+
+## Environment
+- Windows, VS Code, Git Bash as the terminal. Give me bash commands with forward-slash paths, not PowerShell.
+- `man` is not available in Git Bash. Use `<command> --help` instead.
+- Project lives at `D:/Dev/giving-tree/solver`. Python 3.12 managed with uv, in `.venv`. Add packages with `uv add <name>`; run scripts with `uv run python scripts/<file>.py`.
+- uv's cache is on C: and the project is on D:, so uv warns about hardlinks. Harmless; `export UV_LINK_MODE=copy` in `~/.bashrc` silences it.
+- Installed: geopy, pandas, python-dotenv. OR-Tools gets added at the solver stage.
+- `main.py` is a placeholder from `uv init` and can be deleted.
+
+## Pipeline
+Depot (church): 1 Notre Dame Ave, San Mateo, CA 94402. Every route starts and ends here; the outside-radius check measures from here.
+
+1. **Geocoding.** Address to latitude/longitude with Nominatim via geopy.
+2. **Distance matrix.** Every pair of stops including the church. Start with haversine, then real drive times (OSRM).
+3. **Solver.** OR-Tools capacitated VRP: church is the depot where every route starts and ends; fixed fleet where every confirmed driver gets a route; car capacity in box units with gift sizes as fractions of a box; configurable minimum stops per driver (default 4), relaxed when there are more drivers than stops allow.
+4. **Output.** A stop list per driver, a folium map for checking, and a Google Maps link per driver for turn-by-turn navigation.
+
+Every step must be auditable and overridable by a human.
+
+## Status and next steps (update this as we go)
+Done:
+- Environment set up: uv, Python 3.12 venv, packages installed, `data/` and `scripts/` folders created, `.gitignore` covers `.venv`, `data/` and `.env`.
+- VS Code confirmed on the `.venv` interpreter (status bar shows `solver (3.12.13)`).
+- Nominatim test geocode works: `scripts/test_geocode.py` printed Belmont City Hall with lat/long.
+
+- Family list exported to `data/families-2025.csv` (UTF-8 with BOM, so read with `encoding="utf-8-sig"`). 808 lines = header + 84 families + 723 all-comma blank rows. Every real row has a Code.
+- Columns: Code, Family #, Name, Phone, ROUTE, City, Address, # Kids, # Bags, Special Instructions, plus ~10 empty trailing columns. Address is a full one-line address, ready to geocode. City is mostly blank. ROUTE holds last year's hand-built routes (a baseline to compare against) and "Pick Up" for families who collect at the parish office (exclude from routing). # Bags is mostly empty; gift volume estimate still to decide.
+- Some names/addresses show `□` in the terminal even though the file is UTF-8. Likely bad characters in the source spreadsheet, not the export. Not yet checked in Excel.
+
+- Synthetic test file `fixtures/families-fake.csv` (safe to commit): same columns, BOM and trailing blank rows as the real export. 13 fake families at public places. Edge cases: accented name (T-2), quoted comma (T-3), line break inside a field (T-5, so `wc -l` says 18 but there are 13 records), unit numbers written two ways at one address (T-8/T-12), Pick Up (T-9), fake address (T-10), far away in Sacramento (T-11), missing address (T-13).
+
+Next, in order:
+- First git commit (I write the commands).
+5. I write `scripts/geocode.py`: read the CSV from `data/`, geocode every address, write a new CSV with latitude, longitude, the matched address and a status column. Requirements: geopy's `RateLimiter` at one request per second; handle `geocode()` returning `None`; skip rows that already have coordinates so reruns only retry failures; flag addresses outside a configurable radius of the church for the chair to review.
+
+Test script (an example I was given, fine to use as is):
+```python
+from geopy.geocoders import Nominatim
+
+geolocator = Nominatim(user_agent="giving-tree-route-prototype")
+location = geolocator.geocode("1 Twin Pines Ln, Belmont, CA")
+print(location.address, location.latitude, location.longitude)
+```
+
+## Decided — don't reopen without asking
+- Nominatim is the primary geocoder because its results can be stored permanently. Google's terms limit cached coordinates to 30 days and require Google maps for display. Addresses that fail get fixed by hand rather than sent to Google.
+- Gift volume: 4 bags = 1 box by default. It's a config setting, not hard-coded; change it once the real conversion is known.
+- CSV columns get parsed with pandas, not awk: quoted addresses contain commas, so `awk -F,` shifts fields by a different amount on each row.
+- Credit "© OpenStreetMap contributors" wherever geocoded results are shown.
+- The solver uses existing VRP libraries for now. Hand-rolling a solver is deferred.
+- Build order: solver first, then the chair's route review screen (map plus adjustable stop lists), then family sign-up and approvals. Google Forms keeps handling applications this season.
+- The app and solver talk through a JSON contract: the app sends stops, gift units, car capacities, rules and locked stops; the solver returns ordered stops per driver plus anything it couldn't assign. Define this contract early.
+- Live driver tracking is a stretch goal. This season, drivers can share their location with the coordinator through Google Maps or Find My, and a "Delivered" button per stop is the lighter in-app option.
