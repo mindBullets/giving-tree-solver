@@ -16,6 +16,7 @@ I am a UX designer, not a software engineer, and I am building this to learn. Tr
 - Terminal commands (bash, git, uv, file operations): ask me to write them instead of giving them to me. Tell me what the command needs to do and name the concepts involved, then review what I write. Once I've shown I know a command, you can write it for me. Commands I've shown I know: `ls -la`, `cat`, appending with `>>`, `head`, `file`, quoting filenames with spaces, `uv run`, piping to `tee`, `2>&1`, `rm -i`, `wc -l`, `mv` (rename), `git status`, `git add .`, `git commit -m`, `git remote add`, `git push -u origin main`.
 - Keep replies concise. I lose track of long answers.
 - Before you edit any file, tell me what you plan to change and wait for me to agree.
+- When designing database tables, coach per `docs/db-design-handoff.md`.
 
 ## Spaced repetition
 `REVIEW.md` tracks concepts I've learned with review intervals. I learn fastest by applying a concept in context, not by recalling it cold.
