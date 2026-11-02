@@ -9,12 +9,17 @@ from geopy.extra.rate_limiter import RateLimiter
 # 28 might have to be reviewed by the route coordinator later
 INTERPOLATED_PLACE_RANK = 28
 DEPOT_ADDRESS = '1 Notre Dame Ave., San Mateo, CA 94402'
-FIXTURE_IN = 'fixtures/families-fake.csv'
-FIXTURE_OUT = 'data/families-fake-processed.csv'
-DATA_IN = 'data/families-2025.csv'
-DATA_OUT = 'data/families-2025-processed.csv'
+
+TEST_MODE = True
+
+if TEST_MODE:
+    INPUT_PATH = 'fixtures/families-fake.csv'
+    OUTPUT_PATH = 'data/families-fake-processed.csv'
+else:
+    INPUT_PATH = 'data/families-2025.csv'
+    OUTPUT_PATH = 'data/families-2025-processed.csv'
 # read the csv, drop empty cols and rows
-families = pd.read_csv(FIXTURE_IN, encoding='utf-8-sig')
+families = pd.read_csv(INPUT_PATH, encoding='utf-8-sig')
 
 families = families.dropna(how='all')
 families = families.dropna(axis='columns', how='all')
@@ -64,4 +69,4 @@ for _, row in families.iterrows():
 
 checked = pd.DataFrame(results)
 print(checked)
-checked.to_csv(FIXTURE_OUT, index=False)
+checked.to_csv(OUTPUT_PATH, index=False)
