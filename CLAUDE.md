@@ -81,9 +81,9 @@ Done:
 Next, in order:
 5. Finish `scripts/geocode.py`, tested against `fixtures/families-fake.csv` first:
    a. ✅ Done: missing addresses are skipped with `pd.isna` + `continue` and print the Code only (no names).
-   b. Strip unit numbers (`#B`, `# 4`, `Apt 2`) before geocoding; keep the original address for the driver. Regex practice.
-   c. Flag matches that aren't house-level (e.g. result is just a city).
-   d. Save to a new CSV with latitude, longitude, matched address and a status column; skip rows that already have coordinates so reruns only retry failures.
+   b. ✅ Done (`#B` / `# B` forms): `cleaned_address` column built before the loop with `.str.replace(r'\s*#\s*\w+', '', regex=True)`; original `Address` kept for the driver. T-8 and T-12 now match house-level. Still to do: `Apt 2` / `Unit 4` forms (add a fixture row first).
+   c. ✅ Done: check uses Nominatim's `place_rank` from `location.raw`, not the display string. `MIN_PLACE_RANK = 28`: 30 = house/building/POI, 28 = interpolated house number (accepted), 26–27 = street, 16 = town. Added fixtures T-14 (city only, rank 16) and T-15 (nonexistent house number, rank 26); both are flagged.
+   d. Save to a new CSV with latitude, longitude, matched address and a status column (give rank-28 interpolated matches their own status so they can be reviewed); skip rows that already have coordinates so reruns only retry failures. Status values (locked): `address_found`, `not_found`, `interpolated`, `no_address`, `pick_up`, `imprecise`. Decide whether the output includes pickups.
    e. Flag addresses outside a configurable radius of the church for the chair to review.
 
 Test script (an example I was given, fine to use as is):
