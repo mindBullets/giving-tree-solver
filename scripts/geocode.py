@@ -5,7 +5,7 @@ from geopy.extra.rate_limiter import RateLimiter
 
 # Nominatim returns place_rank scores. Anything 28 or greater is a deliverable address.
 # 28 means that Nominatim is making a good guess as to the location
-# 29 is for internal use only
+# 29 is for internal-Nominatim use only
 # 30 is an exact match
 # 28 might have to be reviewed by the route coordinator later
 INTERPOLATED_PLACE_RANK = 28
@@ -22,9 +22,14 @@ else:
     OUTPUT_PATH = 'data/families-2025-processed.csv'
 # read the csv, drop empty cols and rows
 families = pd.read_csv(INPUT_PATH, encoding='utf-8-sig')
+families.columns = families.columns.str.strip().str.lower().str.replace(' ', '_')
+print(families.columns)
 
 families = families.dropna(how='all')
 families = families.dropna(axis='columns', how='all')
+
+print(families.columns)
+
 
 # separate delivery method from route assignment
 # needs to be refactored later when intake is from a webpage
