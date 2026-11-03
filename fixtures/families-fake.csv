@@ -1,4 +1,4 @@
-﻿Code,Family #,Name,Phone,ROUTE,City,Address,# Kids,# Bags,Special Instructions,,,,,,,,,,
+﻿code,family #,name,phone,route,city,address,# kids,# bags,special instructions,,,,,,,,,,
 T-1,9001,Test Family Alvarez,650 555-0101,Route 1,San Mateo,"55 W 3rd Ave, San Mateo, CA 94402",2,,,,,,,,,,,,
 T-2,9002,Test Family José Núñez,650 555-0102,Route 1,,"50 E 5th Ave, San Mateo, CA 94401",3,2,,,,,,,,,,,
 T-3,9003,Test Family Chen,650 555-0103,Route 2,,"60 31st Ave, San Mateo, CA 94403",1,,"Call on arrival, gate code needed",,,,,,,,,,

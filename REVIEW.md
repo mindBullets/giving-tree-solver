@@ -22,21 +22,21 @@ Review in context first: when a due concept fits the current task, I apply it th
 | Git's three areas: working dir → staging → commit | Every commit: `git add`, `git status`, `git commit` | 1 | 2026-10-28 | 2026-10-29 |
 | `git add .` respects `.gitignore`; check `git status` before commit | Committing without leaking `data/` or `.env` | 1 | 2026-10-28 | 2026-10-29 |
 | Line endings: CRLF (Windows) vs. LF | Reading git's CRLF warning; files from Excel or the solver | 1 | 2026-10-28 | 2026-10-29 |
-| Python blocks: `:` + indentation | Every `if`, `for`, `def` I write | 1 | 2026-10-28 | 2026-10-29 |
+| Python blocks: `:` + indentation | Every `if`, `for`, `def` I write | 1 | 2026-11-02 | 2026-11-03 |
 | Python function call: positional args, keyword args (`how="all"`) | Calling pandas/geopy functions with options | 1 | 2026-11-02 | 2026-11-03 |
 | Method chaining, read left to right (`books.columns.tolist()`) | Reading or writing any pandas line with several dots | 1 | 2026-10-28 | 2026-10-29 |
-| f-strings `f"{x}"` | Printing progress and status messages | 1 | 2026-10-28 | 2026-10-29 |
+| f-strings `f"{x}"` | Printing progress and status messages | 1 | 2026-11-02 | 2026-11-03 |
 | list `[]` vs. dict `{}` | Holding results, config settings, JSON contract | 1 | 2026-10-28 | 2026-10-29 |
 | DataFrame vs. Series vs. Index | Pulling a column or the column names | 1 | 2026-10-28 | 2026-10-29 |
 | `dropna(how="all")` vs. `how="any"` | Removing the blank comma rows without losing families | 1 | 2026-10-28 | 2026-10-29 |
-| `to_csv` overwrites silently; `index=False` | Writing the geocoded output file | 1 | 2026-10-28 | 2026-10-29 |
+| `to_csv` overwrites silently; `index=False` | Writing the geocoded output file | 3 | 2026-11-02 | 2026-11-05 |
 | `git restore <file>` discards uncommitted changes | Undoing a bad edit to a committed file (e.g. Excel re-saving the fixture) | 1 | 2026-10-28 | 2026-10-29 |
 | Boolean mask `df[mask]`, `~` flips it | Keeping delivery families, dropping pickups | 1 | 2026-10-28 | 2026-10-29 |
 | Methods return new values: reassign or use inline | Any pandas cleanup line that "does nothing" | 1 | 2026-10-28 | 2026-10-29 |
 | `.str` accessor + normalization (`lower`, `strip`) | Matching messy text like "  Pick Up " | 1 | 2026-10-28 | 2026-10-29 |
-| Reading a traceback: bottom line first, then find my file | Any crash while running a script | 1 | 2026-10-28 | 2026-10-29 |
-| `None` and the guard clause `if x is None:` | Handling a failed geocode without crashing | 1 | 2026-10-28 | 2026-10-29 |
-| `.iloc[n]` picks a row by position | Grabbing one family to test with | 1 | 2026-10-28 | 2026-10-29 |
+| Reading a traceback: bottom line first, then find my file | Any crash while running a script | 1 | 2026-11-02 | 2026-11-03 |
+| `None` and the guard clause `if x is None:` | Handling a failed geocode without crashing | 3 | 2026-11-02 | 2026-11-05 |
+| `.iloc[n]` picks a row by position | Grabbing one family to test with | 1 | 2026-11-02 | 2026-11-03 |
 | Network calls fail: timeouts | Calling Nominatim or OSRM | 1 | 2026-10-28 | 2026-10-29 |
 | Imports: `import x as y` vs. `from pkg.module import Name`; which names I need for geocoding | Writing the top of a new script from memory (pandas, Nominatim, RateLimiter) | 1 | 2026-10-28 | 2026-10-29 |
 | `for _, row in df.iterrows():` and tuple unpacking | Looping over families one row at a time | 1 | 2026-10-28 | 2026-10-29 |
@@ -59,6 +59,18 @@ Review in context first: when a due concept fits the current task, I apply it th
 | Nominatim `place_rank`; fallback house → street → town | Explaining why a geocode got status `imprecise` | 1 | 2026-11-02 | 2026-11-03 |
 | Self-documenting names; comments say why, not what | Naming config constants; writing comments | 1 | 2026-11-02 | 2026-11-03 |
 | Status values describe what happened, one per outcome | Writing the 5d status column | 1 | 2026-11-02 | 2026-11-03 |
+| `None` (Python) vs. NaN (pandas empty cell); `null` is Java | Checking a missing geocode vs. a blank CSV cell | 1 | 2026-11-02 | 2026-11-03 |
+| Persistence: variables vanish when the script ends; files survive | Explaining why reruns read the output CSV | 1 | 2026-11-02 | 2026-11-03 |
+| List vs. dict vs. DataFrame for lookups; loop over one, look up the other | Matching current families to saved results by code | 1 | 2026-11-02 | 2026-11-03 |
+| `set_index(col).to_dict('index')`; dict of dicts `d[key][field]` | Building a code → row lookup from a CSV | 1 | 2026-11-02 | 2026-11-03 |
+| `in` membership on dict keys and lists | `code in previous_by_code`, `status in REUSABLE_STATUSES` | 1 | 2026-11-02 | 2026-11-03 |
+| Empty container instead of `None` as a default | First run with no previous output file | 1 | 2026-11-02 | 2026-11-03 |
+| NaN never equals NaN; use `pd.isna` | Comparing possibly-blank values | 1 | 2026-11-02 | 2026-11-03 |
+| Config switch constant that picks settings together | `TEST_MODE` choosing input/output paths | 1 | 2026-11-02 | 2026-11-03 |
+| References: assignment doesn't copy; `{'k': v, **d}` makes a new dict | Reusing a saved row with its code put back first | 1 | 2026-11-02 | 2026-11-03 |
+| DRY: look a value up once into a named variable | Any line repeating the same lookup | 1 | 2026-11-02 | 2026-11-03 |
+| Branch order: checks that skip work go first | Placing pickup / no-address / reuse checks before geocoding | 1 | 2026-11-02 | 2026-11-03 |
+| Normalize at load: fix input quirks once in code, don't edit the input | Column names, `Pick Up` spacing, unit numbers | 1 | 2026-11-02 | 2026-11-03 |
 
 Regex is hard for me: revisit steadily, but at most 1 regex review per session so it doesn't derail solver work. Pandas string filters (`str.contains`) in step 5 are a natural place to apply it.
 
