@@ -84,6 +84,7 @@ Start with the fixes to what's drawn, then settle the open questions before draw
 - [ ] ROUTE – STOP: minimum stops per route
 - [ ] Attributes for ROUTE, and whether bag ID belongs on GIFT
 - [ ] Which FAMILY fields drivers may see
+- [ ] Which ID is printed on the giving-tree tags: Code or Family #? It decides how GIFT links to FAMILY. The answer comes late in the season (current coordinator). Known so far: Code is unique and never blank, so it's the identifier; Family # is blank on some pickup and some routed rows, so it can't be a key. Keep both as `family_code` and `family_num`, and keep tags showing codes, never names.
 
 **Draw next**
 

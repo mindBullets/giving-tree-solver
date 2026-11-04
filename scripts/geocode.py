@@ -11,6 +11,7 @@ from geopy.extra.rate_limiter import RateLimiter
 INTERPOLATED_PLACE_RANK = 28
 DEPOT_ADDRESS = '1 Notre Dame Ave., San Mateo, CA 94402'
 REUSABLE_STATUSES = ['address_found', 'interpolated']
+REQUIRED_COLUMNS = ['code','family','name','phone','route','city','address','num_kids','num_bags','special_instructions']
 
 TEST_MODE = True
 
@@ -23,13 +24,9 @@ else:
 # read the csv, drop empty cols and rows
 families = pd.read_csv(INPUT_PATH, encoding='utf-8-sig')
 families.columns = families.columns.str.strip().str.lower().str.replace(' ', '_')
-print(families.columns)
 
 families = families.dropna(how='all')
 families = families.dropna(axis='columns', how='all')
-
-print(families.columns)
-
 
 # separate delivery method from route assignment
 # needs to be refactored later when intake is from a webpage
@@ -74,8 +71,7 @@ for _, row in families.iterrows():
             # check for any address updates 
             if row['address'] == previous_by_code_row['raw_address']:
                 print(f"reusing {cur_code}")
-                new_dict = previous_by_code_row
-                new_row = {'code': cur_code, **new_dict}
+                new_row = {'code': cur_code, **previous_by_code_row}
                 results.append(new_row)
                 continue
 
@@ -98,5 +94,5 @@ for _, row in families.iterrows():
 
 
 checked = pd.DataFrame(results)
-print(checked)
+print(checked['status'].value_counts())
 checked.to_csv(OUTPUT_PATH, index=False)
