@@ -11,9 +11,10 @@ from geopy.extra.rate_limiter import RateLimiter
 INTERPOLATED_PLACE_RANK = 28
 DEPOT_ADDRESS = '1 Notre Dame Ave., San Mateo, CA 94402'
 REUSABLE_STATUSES = ['address_found', 'interpolated']
+NEEDS_ATTENTION_STATUSES = ['not_found', 'no_address', 'interpolated', 'imprecise']
 REQUIRED_COLUMNS = ['code','family','name','phone','route','city','address','num_kids','num_bags','special_instructions']
 
-TEST_MODE = True
+TEST_MODE = False
 
 if TEST_MODE:
     INPUT_PATH = 'fixtures/families-fake.csv'
@@ -70,7 +71,7 @@ for _, row in families.iterrows():
         if previous_by_code_row['status'] in REUSABLE_STATUSES:
             # check for any address updates 
             if row['address'] == previous_by_code_row['raw_address']:
-                print(f"reusing {cur_code}")
+                print(f"reusing {cur_code}") # TODO: remove this print for prod
                 new_row = {'code': cur_code, **previous_by_code_row}
                 results.append(new_row)
                 continue
@@ -95,4 +96,6 @@ for _, row in families.iterrows():
 
 checked = pd.DataFrame(results)
 print(checked['status'].value_counts())
+manual_checks = checked['status'].isin(NEEDS_ATTENTION_STATUSES)
+print(f"Manually check the following codes: {checked[manual_checks]['code'].tolist()}")
 checked.to_csv(OUTPUT_PATH, index=False)

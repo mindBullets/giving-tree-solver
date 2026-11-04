@@ -71,6 +71,10 @@ Review in context first: when a due concept fits the current task, I apply it th
 | DRY: look a value up once into a named variable | Any line repeating the same lookup | 1 | 2026-11-02 | 2026-11-03 |
 | Branch order: checks that skip work go first | Placing pickup / no-address / reuse checks before geocoding | 1 | 2026-11-02 | 2026-11-03 |
 | Normalize at load: fix input quirks once in code, don't edit the input | Column names, `Pick Up` spacing, unit numbers | 1 | 2026-11-02 | 2026-11-03 |
+| `value_counts()`; reading an API page: signature defaults → Parameters → Returns → Examples | Summarizing a column; looking up any new pandas function | 1 | 2026-11-03 | 2026-11-04 |
+| Boolean indexing: `df[col.isin([...])]` keeps True rows; API reference vs. user guide | Listing codes that need review; finding how pieces combine in docs | 1 | 2026-11-03 | 2026-11-04 |
+| VS Code debugger: breakpoint, F5, Variables/Watch, Debug Console, `launch.json` `cwd`; watch `len()` when a count looks off | Any bug where output doesn't match expectations | 1 | 2026-11-03 | 2026-11-04 |
+| `# TODO` / `# FIXME` comments; find with Ctrl+Shift+F or `grep -rn TODO` | Leaving work for later without losing it | 1 | 2026-11-03 | 2026-11-04 |
 
 Regex is hard for me: revisit steadily, but at most 1 regex review per session so it doesn't derail solver work. Pandas string filters (`str.contains`) in step 5 are a natural place to apply it.
 
