@@ -1,0 +1,141 @@
+import pandas as pd
+import pytest
+
+import load_2026 as L
+
+FAM_HEADER = L.FAMILY_HEADERS
+
+
+def fam_row(code, street='1 A St', city='Belmont', zip_code='94002', pickup='', **kw):
+    row = dict.fromkeys(FAM_HEADER, '')
+    row.update(Code=code, Parent1_Name='Ana Fake', Phone1='650-555-0101',
+               Street=street, City=city, Zip=zip_code, Pickup=pickup)
+    row.update(kw)
+    return row
+
+
+def write_book(path, families, kid_codes, kid_extra=True):
+    fam = pd.DataFrame(families, columns=FAM_HEADER)
+    kids = pd.DataFrame({'Code': kid_codes})
+    if kid_extra:
+        kids['Child_Name'] = 'Secret Kid'
+        kids['Wishes'] = 'secret wish'
+    with pd.ExcelWriter(path) as xw:
+        fam.to_excel(xw, sheet_name='Families', index=False)
+        kids.to_excel(xw, sheet_name='Kids', index=False)
+    return path
+
+
+@pytest.fixture
+def book(tmp_path):
+    families = [
+        fam_row('T-1', Unit='2', Notes='dog in yard'),
+        fam_row('T-2', zip_code=94070, city='San Carlos'),           # zip stored as a number
+        fam_row('T-3', street='', city='Hayward', zip_code='', pickup='yes'),  # pickup, incomplete address
+        fam_row('T-4', zip_code=''),                                 # delivery missing zip
+        fam_row('T-5'),                                              # no kids
+        fam_row('T-6', pickup='maybe'),                              # odd pickup value
+        fam_row(' t- 7 '),                                           # messy code
+    ]
+    kids = ['T-1', 'T-1', 'T-2', 'T-3', 'T-4', 'T-6', 'T-7', 'T-7', 'T-7']
+    return write_book(tmp_path / 'tab.xlsx', families, kids)
+
+
+def test_rows_and_columns(book):
+    fam, _ = L.load_families(book)
+    assert list(fam['code']) == ['T-1', 'T-2', 'T-3', 'T-4', 'T-5', 'T-6', 'T-7']
+    assert list(fam.columns) == ['code', 'parent1_name', 'parent2_name', 'phone1', 'phone2', 'street',
+                                 'unit', 'city', 'zip', 'is_pickup', 'notes', 'num_kids', 'geocode_query']
+
+
+def test_kid_details_never_loaded(book):
+    fam, _ = L.load_families(book)
+    flat = fam.astype(str).to_numpy().ravel()
+    assert not any('Secret' in v or 'secret' in v for v in flat)
+
+
+def test_num_kids_counted(book):
+    fam, _ = L.load_families(book)
+    assert dict(zip(fam['code'], fam['num_kids'])) == {
+        'T-1': 2, 'T-2': 1, 'T-3': 1, 'T-4': 1, 'T-5': 0, 'T-6': 1, 'T-7': 3}
+
+
+def test_pickup_flag(book):
+    fam, _ = L.load_families(book)
+    assert list(fam.loc[fam['is_pickup'], 'code']) == ['T-3']
+
+
+def test_geocode_query_leaves_out_unit(book):
+    fam, _ = L.load_families(book)
+    q = fam.set_index('code')['geocode_query']
+    assert q['T-1'] == '1 A St, Belmont, CA 94002'
+    assert q['T-2'] == '1 A St, San Carlos, CA 94070'
+    assert q['T-3'] == ''
+    assert fam.set_index('code').at['T-1', 'unit'] == '2'
+
+
+def test_warnings(book):
+    _, warnings = L.load_families(book)
+    assert sorted(warnings) == sorted([
+        ('T-4', 'delivery family missing zip'),
+        ('T-5', 'no kids on the Kids sheet'),
+        ('T-6', 'unrecognized pickup value; treated as delivery'),
+    ])
+
+
+def test_pickup_with_incomplete_address_is_not_warned(book):
+    _, warnings = L.load_families(book)
+    assert not [w for w in warnings if w[0] == 'T-3']
+
+
+def test_blank_rows_ignored(tmp_path):
+    p = write_book(tmp_path / 'b.xlsx', [fam_row('T-1'), dict.fromkeys(FAM_HEADER, '')], ['T-1'])
+    fam, _ = L.load_families(p)
+    assert len(fam) == 1
+
+
+@pytest.mark.parametrize('families, kids, message', [
+    ([fam_row('T-1'), fam_row('T-1')], ['T-1'], 'duplicate family codes'),
+    ([fam_row('T-1'), fam_row('T- 1')], ['T-1'], 'duplicate family codes'),
+    ([fam_row('T-1')], ['T-1', 'T-9'], "no family: ['T-9']"),
+    ([fam_row('T-1'), fam_row('', Notes='orphan note')], ['T-1'], 'no Code'),
+])
+def test_hard_stops(tmp_path, families, kids, message):
+    p = write_book(tmp_path / 'bad.xlsx', families, kids)
+    with pytest.raises(L.LoadError, match=message.replace('[', r'\[').replace(']', r'\]')):
+        L.load_families(p)
+
+
+def test_missing_header_stops(tmp_path):
+    p = tmp_path / 'h.xlsx'
+    with pd.ExcelWriter(p) as xw:
+        pd.DataFrame({'Code': ['T-1'], 'Street': ['1 A St']}).to_excel(xw, sheet_name='Families', index=False)
+        pd.DataFrame({'Code': ['T-1']}).to_excel(xw, sheet_name='Kids', index=False)
+    with pytest.raises(L.LoadError, match='missing column'):
+        L.load_families(p)
+
+
+def test_missing_sheet_stops(tmp_path):
+    p = tmp_path / 's.xlsx'
+    pd.DataFrame([fam_row('T-1')], columns=FAM_HEADER).to_excel(p, sheet_name='Families', index=False)
+    with pytest.raises(L.LoadError, match="'Kids' not found"):
+        L.load_families(p)
+
+
+def test_reads_converter_output(tmp_path):
+    """The converter's output on the block fixture loads cleanly."""
+    import convert_2026
+    from pathlib import Path
+    out = tmp_path / 'conv.xlsx'
+    convert_2026.main([str(Path(__file__).parents[1] / 'fixtures' / 'giving-tree-2026-fake.xlsx'), str(out)])
+    fam, warnings = L.load_families(out)
+    assert len(fam) == 7
+    assert fam['num_kids'].sum() == 11
+    assert ('T-6', 'delivery family missing street/city/zip') not in warnings  # T-6 is a pickup
+
+
+def test_main_stop_message(tmp_path, capsys):
+    p = write_book(tmp_path / 'bad.xlsx', [fam_row('T-1'), fam_row('T-1')], ['T-1'])
+    with pytest.raises(SystemExit) as e:
+        L.main([str(p)])
+    assert 'STOP: duplicate family codes' in str(e.value)
