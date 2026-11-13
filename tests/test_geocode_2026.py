@@ -163,7 +163,9 @@ def test_csv_round_trip_reuse(tmp_path):
 
 
 def test_summary_lists_review_codes_and_farthest():
-    out, counts, _ = run([fam('T-1'), fam('T-2', street='2 B St')], {'1 A St': loc(*FAR)})
+    pickup = fam('T-3', street='', city='Hayward', zip_code='', pickup=True)
+    out, counts, _ = run([fam('T-1'), fam('T-2', street='2 B St'), pickup], {'1 A St': loc(*FAR)})
+    assert out['needs_review'].dtype == bool
     text = g.summarize(out.reset_index(), counts, 15)
     assert 'T-1: outside 15 mi radius' in text
     assert 'T-2: not found' in text

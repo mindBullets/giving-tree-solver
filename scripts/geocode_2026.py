@@ -80,7 +80,7 @@ def geocode_families(families, previous, geocode, radius_miles=cfg.RADIUS_MILES,
         reasons = []
 
         if fam['is_pickup']:
-            row.update(status='pick_up', method='')
+            row.update(status='pick_up', method='', needs_review=False)
             rows.append(row)
             continue
         if not fam['geocode_query']:
@@ -120,6 +120,7 @@ def geocode_families(families, previous, geocode, radius_miles=cfg.RADIUS_MILES,
         rows.append(row)
 
     out = pd.DataFrame(rows, columns=OUTPUT_COLUMNS)
+    out['needs_review'] = out['needs_review'].astype(bool)
     return out, {'looked_up': looked_up, 'reused': reused}
 
 
