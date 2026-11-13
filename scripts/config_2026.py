@@ -21,3 +21,9 @@ COUNTRY = 'USA'
 
 LOADER_INPUT = 'data/Giving Tree 2026 tabular.xlsx'
 GEOCODED_OUTPUT = 'data/families-2026-geocoded.csv'
+
+# Distance matrix (straight-line estimate until real road times are added).
+DETOUR_FACTOR = 1.3      # roads are longer than a straight line
+AVG_SPEED_MPH = 25       # average driving speed for the time estimate
+MATRIX_OUTPUT = 'data/distance-matrix-2026.csv'
+DEPOT_LABEL = 'DEPOT'
