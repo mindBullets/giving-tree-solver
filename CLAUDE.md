@@ -85,7 +85,7 @@ Done:
 - Pushed to private GitHub repo `mindBullets/giving-tree-solver` (remote `origin`, upstream set). After committing, `git push` uploads.
 
 Sprint to 2026-11-16 (AI-assisted), in order. Each step: design check with me, then code + tests on fixtures, then I run on real data.
-1. 2026 loader: read the xlsx, group families, pickup column, kid-count check, strip stray spaces from codes, drop child fields. New fixture `.xlsx` that copies the 2026 layout.
+1. 2026 data: (a) one-time converter `scripts/convert_2026.py`, block layout -> two-sheet tabular xlsx (Families, Kids, Review), tested on a fake block-layout fixture; I run it on `data/` and fix the Review rows. (b) Loader for the tabular file: header check, family rows + kid count, drop kid details.
 2. Geocode on the 2026 data: reuse the existing pipeline, plus `Apt`/`Unit` stripping (5b), the radius check (5e), and a review list for the coordinator.
 3. Distance matrix: haversine first, OSRM if time allows.
 4. OR-Tools CVRP solver with the rules in Pipeline step 3. Fail fast if any delivery family has no lat/long.
@@ -112,19 +112,20 @@ location = geolocator.geocode("1 Twin Pines Ln, Belmont, CA")
 print(location.address, location.latitude, location.longitude)
 ```
 
-## 2026 data (learned 2026-11-13 from probes and an anonymized screenshot)
-- One sheet, `Giving Tree 2026`, 212 rows, 10 used columns (Excel O–X). Pandas headers: `Unnamed: 0` (code), `Name`, `Phone`, `Address`, `Unnamed: 4` (child gender), `Name .1` (child name), `Age`, `Size`, `Unnamed: 8` (gift wishes), `Unnamed: 9` (number of kids). Several headers have trailing spaces.
-- Layout is a block per family: a family row (code, name, phone, address, number of kids), then one row per child. 65 families, 146 child rows (1–4 kids per family). Codes are unique; 2 have stray spaces (`A- 9`, `A -9` shapes).
-- 39 of 66 addresses contain `#`, `Apt` or `Unit`.
-- No ROUTE column. The only pickup is mentioned in a free-text note on one family row.
-- Child fields are messy (ages as text, 4 sizes turned into dates by Excel), but routing doesn't use them.
+## 2026 data (learned 2026-11-13 from probes and anonymized screenshots)
+- Source: one sheet, `Giving Tree 2026`, Excel A–L, header in row 1: `Code | Name | Phone | Address | Gender | Child_Name | Age | Size | Wishes | Num_Kids | Pickup | Notes` (B = one or two parents; K and L added by me).
+- Block layout: a code row (family fields + Num_Kids), then one row per kid. 65 families, 146 kid rows (1–4 per family). Codes unique; 2 have stray spaces.
+- Messy cells: B has 1–2 parents (`Fname y/and/& Fname Lname`, `Fname Lname & Fname Lname`, `Lname, Fname`, middle names, notes in `[..]` or `(..)`); C has 1–2 phones (`### ### ####`, `###-###-####`, `### ### -####`, two separated by ` - ` or a space); D is `street [unit], city, zip` with units like `#2`, `# 2`, `Apt`, `Unit`; one kid row has a note in D, one in B. Kid ages are text, 4 sizes were turned into dates by Excel.
+- Target (decided 2026-11-13): two sheets. **Families**: `Code | Parent1_Name | Parent2_Name | Phone1 | Phone2 | Street | Unit | City | Zip | Pickup | Notes`. **Kids**: `Code | Child_Name | Gender | Age | Size | Wishes`. Linked by `Code`; number of kids is counted from Kids, not typed.
 
 ## Decided — don't reopen without asking
 - 2026 input is read straight from the `.xlsx` (no CSV export step).
-- Family grouping: a value in the code column starts a new family; every row after it, up to the next code, belongs to that family. Family fields come only from the code row. Text on child rows outside the child columns (e.g. Excel row 115's note) is ignored.
-- Pickups get an explicit column in the sheet that I add (cleaner long term than parsing notes). The loader reads only that column.
-- The loader keeps family-level fields plus a child count and drops child names, ages, sizes, gender and wishes at load (data minimization).
-- Number of kids comes from the family row's count column; the loader compares it with the counted child rows and flags mismatches for review. Bags stay 1 per kid by default.
+- 2026 sheet moves to the two-sheet tabular layout above, via a one-time converter I run; original file stays untouched. Goal: solve the format once and have it stay solved.
+- Converter grouping: a value in Code starts a new family; rows after it up to the next code are its kids. Family fields come only from the code row; text on a kid row in B/C/D/J/K/L goes to the Review sheet, never silently dropped.
+- Converter splits parents (on ` y `, ` and `, `&`; flips `Lname, Fname`; copies a shared last name to a first-name-only Parent1) and phones, splits Address into Street/Unit/City/Zip, moves `[..]`/`(..)` notes from names into Notes. Every inference or failure gets a Review row with its Excel row number.
+- Pickups: explicit `Pickup` column (`yes` or blank). The loader reads only that column.
+- Number of kids is counted from the Kids sheet. The converter checks the old Num_Kids once and flags mismatches. Bags stay 1 per kid by default.
+- The loader keeps family-level fields plus a kid count and drops child names, ages, sizes, gender and wishes at load (data minimization).
 - Nominatim is the primary geocoder because its results can be stored permanently. Google's terms limit cached coordinates to 30 days and require Google maps for display. Addresses that fail get fixed by hand rather than sent to Google.
 - Car capacity in boxes: standard is 2 (configurable default, also used when a driver's capacity is blank). Large is any capacity above 2, taken from that driver's own value. Real capacities are assumed correct.
 - Bags per family: 1 bag per kid by default (configurable). A staff-entered `# Bags` value overrides the estimate. Fixture T-2 (3 kids, `# Bags` = 2) tests the override.
