@@ -7,3 +7,4 @@ From 2026-11-13 the project is AI-assisted (deadline 2026-11-16), so every code 
 | Date | What Claude did | Skill I skipped | Why | Commit |
 |---|---|---|---|---|
 | 2026-11-03 | Renamed fixture headers to `Code,Family,Name,Phone,Route,City,Address,Num_Kids,Num_Bags,Special_Instructions` with `sed '1s/old/new/'` | Editing only line 1 of a file with `sed` (line address `1s`), checking the BOM survived with `od -c` | UX portfolio due for review | 0e8f4b2 |
+| 2026-11-13 | Wrote `scripts/convert_2026.py` (block layout -> Families/Kids/Review sheets), fake fixture generator, 45 pytest tests | Regex for messy cells (phones, units, zips, name separators); grouping block rows by "last code seen"; pytest parametrize and fixtures; writing multi-sheet xlsx with openpyxl | Deadline 2026-11-16 | 92d6977 |
