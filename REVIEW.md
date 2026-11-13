@@ -1,5 +1,7 @@
 # Spaced repetition review
 
+> **Frozen 2026-11-13.** Paused when the project switched to AI-assisted implementation for the 2026-11-16 deadline. No reviews run and no rows change while frozen. When resuming, restart every row at interval 1 or do one recall pass. New concepts from the sprint are in `SKIPPED_SKILLS.md`.
+
 Intervals: 1 → 3 → 7 → 14 → 30 days. Correct, unaided application moves a concept up one step. A miss or needing a hint resets it to 1.
 
 Review in context first: when a due concept fits the current task, I apply it there. If it's 3+ days overdue with no natural fit, Claude asks for a short standalone recall.

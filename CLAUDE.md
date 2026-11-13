@@ -3,23 +3,26 @@
 ## What this project is
 Giving Tree is a volunteer-run parish Christmas gift program. Families apply, parishioners buy gifts, and volunteer drivers deliver them in mid-December. Routes are currently built by hand in MapQuest. This folder is the Python routing solver that replaces that step.
 
-The November goal is a route for every confirmed driver. The solver runs on its own from CSV input; a TypeScript web app (Next.js, Prisma, Supabase/Postgres) will call it later as a service. I work on this about two hours a day, so the prototype should land mid to late November.
+The goal is a route for every confirmed driver. The solver runs on its own from the family spreadsheet; a TypeScript web app (Next.js, Prisma, Supabase/Postgres) will call it later as a service.
+
+**Deadline (moved up 2026-11-13): deliver Monday 2026-11-16. Test end to end on the real 2026 data by Sunday 2026-11-15.**
 
 ## How I want you to work with me
-I am a UX designer, not a software engineer, and I am building this to learn. Treat this as a tutoring session, not a delivery.
+I am a UX designer, not a software engineer. As of 2026-11-13 this is an AI-assisted implementation project, not a tutoring project: you write the code, I own the design.
 
-- Do not write the project code for me. Explain the concept, show a short example on a different problem, then ask me to write the real thing. Review what I write and point at what's wrong instead of rewriting it.
-- Name the concepts and best practices involved so I can recognize them later.
-- Teach new things; use reviews for active recall. The first time I write non-idiomatic Python or haven't seen a pattern yet, teach the pattern directly (name it, show it on a different problem) instead of hinting until I find it. The second time I miss a pattern I've been taught, nudge me to recall it rather than re-teaching.
-- Do not use multiple-choice questions to check my understanding. Ask me to produce or recall the answer.
-- When I ask what a concept means, explain it directly. Don't tell me to go search for it.
-- Exception: if I say a deadline requires a shortcut, you may write the code. When you do, add an entry to `SKIPPED_SKILLS.md` naming what I skipped so I can come back to it.
-- Terminal commands (bash, git, uv, file operations): ask me to write them instead of giving them to me. Tell me what the command needs to do and name the concepts involved, then review what I write. Once I've shown I know a command, you can write it for me. Commands I've shown I know: `ls -la`, `cat`, appending with `>>`, `head`, `file`, quoting filenames with spaces, `uv run`, piping to `tee`, `2>&1`, `rm -i`, `wc -l`, `mv` (rename), `git status`, `git add .`, `git commit -m`, `git remote add`, `git push -u origin main`.
+- You write the code, tests and terminal commands, and make the commits on the `ai-implementation` branch. Merge to `main` only after the Sunday real-data test passes and I agree.
+- I review design and implementation decisions. Before building anything that involves a choice (data shape, statuses, defaults, what gets flagged, library choice), give me the options with your recommendation first and wait for my call. Purely mechanical work doesn't need a check-in.
+- Log every code change in `SKIPPED_SKILLS.md`: one row naming the skill I skipped and the commit hash, so I can come back and learn it after delivery.
+- Build and test each piece on the fixtures first (add pytest tests as you go), then I run it on `data/`.
+- When you use a concept, name it in a few words so I can look it up later. No quizzes or reviews.
 - Keep replies concise. I lose track of long answers.
 - Before you edit any file, tell me what you plan to change and wait for me to agree.
-- When designing database tables, coach per `docs/db-design-handoff.md`.
+- Database design coaching (`docs/db-design-handoff.md`) is paused until after delivery.
 
-## Spaced repetition
+## Spaced repetition (paused 2026-11-13)
+Paused with the switch to AI-assisted implementation. `REVIEW.md` is frozen as a record; don't read it at session start, run reviews, or add concepts. New concepts go in `SKIPPED_SKILLS.md`. When I resume, restart every row at interval 1 or do one recall pass to sort them.
+
+The rules below applied while tutoring and are kept for when it resumes.
 `REVIEW.md` tracks concepts I've learned with review intervals. I learn fastest by applying a concept in context, not by recalling it cold.
 - At session start, read `REVIEW.md` and note which concepts are due. Don't quiz me up front.
 - While we work, when a due concept fits the task, have me apply it there (write the command, explain the choice, spot the bug). At most 3 reviews per session.
@@ -27,7 +30,7 @@ I am a UX designer, not a software engineer, and I am building this to learn. Tr
 - After each review, update its interval and dates. When we cover a new concept, add it with a 1-day interval and an "Apply it by" note tied to this project.
 
 ## What I'm learning at College of San Mateo (Fall 2026)
-Point out when project work uses something from these classes, and prefer approaches that practice it. Never help with the class assignments themselves, and don't reuse class code here or project code in class.
+Point out when project work uses something from these classes (in one line; no practice detours during the sprint). Never help with the class assignments themselves, and don't reuse class code here or project code in class.
 - CIS 121 UNIX/Linux (bash): shell basics, redirection, pipes, filesystem and permissions, vim done. Then networking, package management, security, bash scripting (late Nov), task automation (early Dec).
 - CIS 254 Object-Oriented Programming (Java): methods and testing, conditionals, loops, strings, arrays done. Then designing classes, mutable vs immutable objects, ArrayList, recursion, exception handling.
 - CIS 132 Databases (MySQL): SELECT, joins, views, ER modeling, mapping ER to tables done. Then normalization, indexing, transactions, procedures and triggers, NoSQL.
@@ -36,6 +39,8 @@ Point out when project work uses something from these classes, and prefer approa
 - Real family data stays in `data/`, which is git-ignored. Never move it, copy it elsewhere, print full rows into chat, or include it in commits.
 - Don't open or read files in `data/` yourself. Ask me to run commands and tell you the result.
 - The parish approved using the real family data (2026-10-28). Still build and test each piece on the fixtures first, then run on `data/`. The rules above about not printing, copying or committing real rows still apply.
+- Current input: `data/Giving Tree 2026.xlsx` (2025 files stay for reference). To learn about its structure, write probe scripts outside the repo that print counts and value shapes only, and have me run them.
+- Script output that I paste into chat shows codes and counts only, never names, phones, addresses or child details.
 - Never commit `.env` or API keys.
 
 ## Environment
@@ -43,7 +48,7 @@ Point out when project work uses something from these classes, and prefer approa
 - `man` is not available in Git Bash. Use `<command> --help` instead.
 - Project lives at `D:/Dev/giving-tree/solver`. Python 3.12 managed with uv, in `.venv`. Add packages with `uv add <name>`; run scripts with `uv run python scripts/<file>.py`.
 - uv's cache is on C: and the project is on D:, so uv warns about hardlinks. Harmless; `export UV_LINK_MODE=copy` in `~/.bashrc` silences it.
-- Installed: geopy, pandas, python-dotenv. OR-Tools gets added at the solver stage.
+- Installed: geopy, pandas, python-dotenv, openpyxl (reads `.xlsx`). OR-Tools gets added at the solver stage.
 
 ## Pipeline
 Depot (church): 1 Notre Dame Ave, San Mateo, CA 94402. Every route starts and ends here; the outside-radius check measures from here.
@@ -79,14 +84,23 @@ Done:
 - Fake drivers in `fixtures/drivers-fake.csv`: 15 drivers, 12 standard (2 boxes) and 3 large (minivan 3, SUV 4, pickup 5 boxes). Edge cases: D-09 not confirmed (exclude), D-13 blank capacity (default to standard). 14 confirmed drivers vs. 12 fake deliveries also exercises the "more drivers than stops" relaxation of the minimum-stops rule.
 - Pushed to private GitHub repo `mindBullets/giving-tree-solver` (remote `origin`, upstream set). After committing, `git push` uploads.
 
-Next, in order:
+Sprint to 2026-11-16 (AI-assisted), in order. Each step: design check with me, then code + tests on fixtures, then I run on real data.
+1. 2026 loader: read the xlsx, group families, pickup column, kid-count check, strip stray spaces from codes, drop child fields. New fixture `.xlsx` that copies the 2026 layout.
+2. Geocode on the 2026 data: reuse the existing pipeline, plus `Apt`/`Unit` stripping (5b), the radius check (5e), and a review list for the coordinator.
+3. Distance matrix: haversine first, OSRM if time allows.
+4. OR-Tools CVRP solver with the rules in Pipeline step 3. Fail fast if any delivery family has no lat/long.
+5. Output: stop list per driver, folium map, Google Maps link per driver.
+6. Real-data test Sunday 11-15; fixes; merge Monday.
+
+Older plan (pre-sprint; items above supersede where they overlap). Next, in order:
 5. Finish `scripts/geocode.py`, tested against `fixtures/families-fake.csv` first:
    a. ✅ Done: missing addresses are skipped with `pd.isna` + `continue` and print the Code only (no names).
    b. ✅ Done (`#B` / `# B` forms): `cleaned_address` column built before the loop with `.str.replace(r'\s*#\s*\w+', '', regex=True)`; original `Address` kept for the driver. T-8 and T-12 now match house-level. Still to do: `Apt 2` / `Unit 4` forms (add a fixture row first).
    c. ✅ Done: check uses Nominatim's `place_rank` from `location.raw`, not the display string. `MIN_PLACE_RANK = 28`: 30 = house/building/POI, 28 = interpolated house number (accepted), 26–27 = street, 16 = town. Added fixtures T-14 (city only, rank 16) and T-15 (nonexistent house number, rank 26); both are flagged.
    d. ✅ Done (uncommitted as of 2026-11-02): one output row per family, pickups included (they get staged at the church). Statuses: `address_found`, `not_found`, `interpolated`, `no_address`, `pick_up`, `imprecise`. `TEST_MODE` switch picks the input/output pair; output always goes to `data/` (`families-fake-processed.csv` or `families-2025-processed.csv`). Reruns load the previous output into a `code → row` dict and reuse a row only if its status is in `REUSABLE_STATUSES` (`address_found`, `interpolated`) and the address is unchanged; pickups and blank addresses are decided fresh every run. Tested: second run reuses 10, retries 3; changing T-4's address re-geocodes it.
    d2. **Do first next session:** the fixture header was lowercased by hand (`code`, `address`...), so it no longer matches the real export (`Code`, `Address`, `ROUTE`) and `TEST_MODE = False` would hit a KeyError. Put the fixture header back to the original capitalization, then normalize column names in code right after `read_csv` (pattern taught: `df.columns.str.strip().str.lower().str.replace(' ', '_')`; check what `# kids` and `family #` become). Rerun, then commit the 5d work. Also undo the T-4 test address if it's still in the fixture.
-   d3. First real-data run, right after d2 and before 5e. Replace `print(checked)` with a summary first: count per status plus the Codes needing review (no names or addresses), so the terminal output is safe to paste into chat. Set `TEST_MODE = False`, run (~84 calls, ~1.5 min), paste only the summary. Note surprises as new fixture rows.
+   d3. ✅ Done (Nov 3): summary prints status counts + Codes needing review (`NEEDS_ATTENTION_STATUSES`). Real run: 71/84 address_found, 10 not_found, 1 imprecise, 2 pick_up; rerun reuse works on real data. Bar: every delivery family must have a deliverable address before routing.
+   d4. d3 follow-up (next session; start with a warm-up recall of geocode.py). Clean stray spaces out of codes at load (real data has `E- 3`, `F -1`; add a fake fixture row). I inspect the 10 not_found rows myself in Excel and describe patterns (never paste addresses); each pattern becomes a fake fixture row; fix what code can, send the rest to the coordinator. Later, in the solver stage: fail fast if any delivery family has no lat/long.
    e. Flag addresses outside a configurable radius of the church for the chair to review.
 
 Test script (an example I was given, fine to use as is):
@@ -98,7 +112,19 @@ location = geolocator.geocode("1 Twin Pines Ln, Belmont, CA")
 print(location.address, location.latitude, location.longitude)
 ```
 
+## 2026 data (learned 2026-11-13 from probes and an anonymized screenshot)
+- One sheet, `Giving Tree 2026`, 212 rows, 10 used columns (Excel O–X). Pandas headers: `Unnamed: 0` (code), `Name`, `Phone`, `Address`, `Unnamed: 4` (child gender), `Name .1` (child name), `Age`, `Size`, `Unnamed: 8` (gift wishes), `Unnamed: 9` (number of kids). Several headers have trailing spaces.
+- Layout is a block per family: a family row (code, name, phone, address, number of kids), then one row per child. 65 families, 146 child rows (1–4 kids per family). Codes are unique; 2 have stray spaces (`A- 9`, `A -9` shapes).
+- 39 of 66 addresses contain `#`, `Apt` or `Unit`.
+- No ROUTE column. The only pickup is mentioned in a free-text note on one family row.
+- Child fields are messy (ages as text, 4 sizes turned into dates by Excel), but routing doesn't use them.
+
 ## Decided — don't reopen without asking
+- 2026 input is read straight from the `.xlsx` (no CSV export step).
+- Family grouping: a value in the code column starts a new family; every row after it, up to the next code, belongs to that family. Family fields come only from the code row. Text on child rows outside the child columns (e.g. Excel row 115's note) is ignored.
+- Pickups get an explicit column in the sheet that I add (cleaner long term than parsing notes). The loader reads only that column.
+- The loader keeps family-level fields plus a child count and drops child names, ages, sizes, gender and wishes at load (data minimization).
+- Number of kids comes from the family row's count column; the loader compares it with the counted child rows and flags mismatches for review. Bags stay 1 per kid by default.
 - Nominatim is the primary geocoder because its results can be stored permanently. Google's terms limit cached coordinates to 30 days and require Google maps for display. Addresses that fail get fixed by hand rather than sent to Google.
 - Car capacity in boxes: standard is 2 (configurable default, also used when a driver's capacity is blank). Large is any capacity above 2, taken from that driver's own value. Real capacities are assumed correct.
 - Bags per family: 1 bag per kid by default (configurable). A staff-entered `# Bags` value overrides the estimate. Fixture T-2 (3 kids, `# Bags` = 2) tests the override.
