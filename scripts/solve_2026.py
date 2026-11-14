@@ -23,7 +23,7 @@ from drivers_2026 import DriverError, load_drivers
 from load_2026 import LoadError, load_families
 
 DROP_PENALTY = 10_000_000      # far above any route cost, so dropping is a last resort
-MIN_STOPS_PENALTY = 100_000    # per missing stop below the minimum
+MIN_STOPS_PENALTY = 1_000_000  # per missing stop below the minimum; outranks balance and drive time
 BALANCE_COEFFICIENT = 100      # weight on the longest route's time
 HORIZON_S = 12 * 3600
 
@@ -59,6 +59,8 @@ def solve(matrix, demands, capacities, min_stops=cfg.MIN_STOPS_PER_DRIVER,
         routing.AddDimension(count_idx, 0, n, True, 'Stops')
         stops_dim = routing.GetDimensionOrDie('Stops')
         for k in range(v):
+            # OR-Tools skips soft bounds on empty routes unless the vehicle counts as used when empty.
+            routing.SetVehicleUsedWhenEmpty(True, k)
             stops_dim.SetCumulVarSoftLowerBound(routing.End(k), used_min, MIN_STOPS_PENALTY)
 
     for node in range(1, n):
@@ -137,6 +139,9 @@ def main(argv=None):
     print(f'drivers: {len(summary)}  stops routed: {len(routes)}  bags: {total_bags} of '
           f'{int(summary["capacity_bags"].sum())} capacity  min stops per driver: {used_min}')
     print(summary.to_string(index=False))
+    short = summary.loc[summary['stops'] < used_min, 'driver_id'].tolist()
+    if short:
+        print(f'BELOW MIN STOPS ({used_min}): {", ".join(short)}')
     if dropped:
         print(f'NOT ROUTED ({len(dropped)}): ' + ', '.join(f'{c} ({r})' for c, r in dropped))
     else:

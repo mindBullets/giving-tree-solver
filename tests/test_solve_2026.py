@@ -81,6 +81,14 @@ def test_every_driver_gets_min_stops():
     assert all(len(r) >= 2 for r in stops_of(routes))
 
 
+def test_min_stops_applies_to_empty_drivers(monkeypatch):
+    # Regression: soft bounds were ignored on empty routes, so a driver could get 0 stops
+    # whenever the balance term didn't happen to spread the work.
+    monkeypatch.setattr(s, 'BALANCE_COEFFICIENT', 0)
+    routes, _, _ = s.solve(line_matrix(9), [0] + [1] * 8, [100, 100, 100], min_stops=2, time_limit_s=2)
+    assert all(len(r) >= 2 for r in stops_of(routes))
+
+
 def test_too_little_capacity_drops_and_reports():
     m = line_matrix(5)
     routes, dropped, _ = s.solve(m, [0, 4, 4, 4, 4], [8], min_stops=0, time_limit_s=1)
