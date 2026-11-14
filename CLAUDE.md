@@ -85,13 +85,17 @@ Done:
 - Fake drivers in `fixtures/drivers-fake.csv`: 15 drivers, 12 standard (2 boxes) and 3 large (minivan 3, SUV 4, pickup 5 boxes). Edge cases: D-09 not confirmed (exclude), D-13 blank capacity (default to standard). 14 confirmed drivers vs. 12 fake deliveries also exercises the "more drivers than stops" relaxation of the minimum-stops rule.
 - Pushed to private GitHub repo `mindBullets/giving-tree-solver` (remote `origin`, upstream set). After committing, `git push` uploads.
 
-Sprint to 2026-11-16 (AI-assisted), in order. Each step: design check with me, then code + tests on fixtures, then I run on real data.
-1. 2026 data: (a) one-time converter `scripts/convert_2026.py`, block layout -> two-sheet tabular xlsx (Families, Kids, Review), tested on a fake block-layout fixture; I run it on `data/` and fix the Review rows. (b) Loader for the tabular file: header check, family rows + kid count, drop kid details.
-2. Geocode on the 2026 data: reuse the existing pipeline, plus `Apt`/`Unit` stripping (5b), the radius check (5e), and a review list for the coordinator.
-3. Distance matrix: haversine first, OSRM if time allows.
-4. OR-Tools CVRP solver with the rules in Pipeline step 3. Fail fast if any delivery family has no lat/long.
-5. Output: stop list per driver, folium map, Google Maps link per driver.
-6. Real-data test Sunday 11-15; fixes; merge Monday.
+Sprint to 2026-11-16 (AI-assisted), branch `ai-implementation` (not pushed; ask before pushing or merging). Every code commit is logged in `SKIPPED_SKILLS.md`. 114 tests pass (`uv run pytest`). Mode: full auto except design decisions; I run every real-data command.
+1. ✅ 2026 data: `scripts/convert_2026.py` (one-time; already run, I hand-edited the output `data/Giving Tree 2026 tabular.xlsx` — never rerun it with `--force`) and `scripts/load_2026.py`. Real: 65 families, 64 deliveries, 1 pickup (E-4), 147 kids.
+2. ✅ Geocode: `scripts/geocode_2026.py` -> `data/families-2026-geocoded.csv`. Real: 63 address_found + 1 manual (E-10), 0 to review, farthest 6.8 mi (radius 15). Backups: `data/families-2026-geocoded.bak.csv`, `.manual-backup.csv`. Hand fix = enter lat/long and set status (col B) to `manual`; review_reason is recomputed.
+3. ✅ Distance: `scripts/distance_2026.py`, haversine x 1.3 at 25 mph. OSRM not done (optional).
+4. ✅ Solver: `scripts/solve_2026.py` + `scripts/drivers_2026.py`. Min 4 stops/driver (soft, applies to empty routes too), soft 45-min target per route, drops reported. Real run with fake drivers (`fixtures/drivers-2026-fake.csv`, 11 confirmed): all 64 routed; most routes 42–45 min, two sedans ~62 min (6.8-mi outlier).
+5. ✅ Output (code done 2026-11-13, my checks pending): `scripts/output_2026.py` -> `data/routes-2026.xlsx` (Summary with Maps links, a tab per driver, Pickups, Not routed if any) and `data/routes-2026-map.html` (codes only; Esri tiles because OSM blocks file:// pages and CARTO now watermarks keyless use). **Start next session here:** I confirm (a) map shows streets after rerunning output, (b) one driver's Maps link opens right on my phone, (c) driver tab columns suit drivers.
+6. Real-data test Sunday 11-15 with real drivers saved as `data/drivers-2026.csv` (columns `driver_id, name, phone, vehicle, capacity_boxes, confirmed`; blank capacity = 2 boxes); fixes; merge to main Monday 11-16 after I agree.
+
+Run order (from `solver/`): `uv run python scripts/geocode_2026.py` -> `uv run python scripts/solve_2026.py` -> `uv run python scripts/output_2026.py`. Defaults point at `data/` files; for fake drivers pass the workbook, geocoded csv and `fixtures/drivers-2026-fake.csv` as the first three args to solve and output.
+
+Open/optional: a `run_2026.py` wrapper for the three steps (offered, not answered); a check for lat/long hand-edited without status=manual; OSRM road times; case-study material Phase 2 section (proposed, not approved; log any data-exception use there).
 
 Older plan (pre-sprint; items above supersede where they overlap). Next, in order:
 5. Finish `scripts/geocode.py`, tested against `fixtures/families-fake.csv` first:
