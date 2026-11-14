@@ -39,3 +39,10 @@ MIN_STOPS_PER_DRIVER = 4      # lowered automatically when there are too many dr
 SERVICE_MINUTES = 5           # time at each door
 SOLVER_TIME_LIMIT_S = 30
 ROUTES_OUTPUT = 'data/routes-2026.csv'
+
+# Output.
+OUTPUT_WORKBOOK = 'data/routes-2026.xlsx'
+OUTPUT_MAP = 'data/routes-2026-map.html'
+# Google Maps directions links: 9 stops between start and end fit in one link in the app and on
+# desktop (mobile browsers without the app allow only 3). Longer routes are split into more links.
+MAPS_MAX_WAYPOINTS = 9

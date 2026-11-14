@@ -5,6 +5,7 @@ description = "Outputs routes given a set of addresses"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "folium>=0.20.0",
     "geopy>=2.5.0",
     "openpyxl>=3.1.5",
     "ortools>=9.15.6755",
