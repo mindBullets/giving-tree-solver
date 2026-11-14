@@ -5,12 +5,12 @@ Giving Tree is a volunteer-run parish Christmas gift program. Families apply, pa
 
 The goal is a route for every confirmed driver. The solver runs on its own from the family spreadsheet; a TypeScript web app (Next.js, Prisma, Supabase/Postgres) will call it later as a service.
 
-**Deadline (moved up 2026-11-13): deliver Monday 2026-11-16. Test end to end on the real 2026 data by Sunday 2026-11-15.**
+**Deadline (relaxed 2026-11-13): routes done in December, before mid-December delivery. Goal is a clean, non-hacky build I can inspect, learn from and rebuild myself, not speed.**
 
 ## How I want you to work with me
 I am a UX designer, not a software engineer. As of 2026-11-13 this is an AI-assisted implementation project, not a tutoring project: you write the code, I own the design.
 
-- You write the code, tests and terminal commands, and make the commits on the `ai-implementation` branch. Merge to `main` only after the Sunday real-data test passes and I agree.
+- You write the code, tests and terminal commands, and make the commits on the `ai-implementation` branch. Merge to `main` only after the real-data end-to-end test passes and I agree.
 - I review design and implementation decisions. Before building anything that involves a choice (data shape, statuses, defaults, what gets flagged, library choice), give me the options with your recommendation first and wait for my call. Purely mechanical work doesn't need a check-in.
 - Log every code change in `SKIPPED_SKILLS.md`: one row naming the skill I skipped and the commit hash, so I can come back and learn it after delivery.
 - Build and test each piece on the fixtures first (add pytest tests as you go), then I run it on `data/`.
@@ -85,17 +85,18 @@ Done:
 - Fake drivers in `fixtures/drivers-fake.csv`: 15 drivers, 12 standard (2 boxes) and 3 large (minivan 3, SUV 4, pickup 5 boxes). Edge cases: D-09 not confirmed (exclude), D-13 blank capacity (default to standard). 14 confirmed drivers vs. 12 fake deliveries also exercises the "more drivers than stops" relaxation of the minimum-stops rule.
 - Pushed to private GitHub repo `mindBullets/giving-tree-solver` (remote `origin`, upstream set). After committing, `git push` uploads.
 
-Sprint to 2026-11-16 (AI-assisted), branch `ai-implementation` (not pushed; ask before pushing or merging). Every code commit is logged in `SKIPPED_SKILLS.md`. 114 tests pass (`uv run pytest`). Mode: full auto except design decisions; I run every real-data command.
+Build to December (AI-assisted), branch `ai-implementation` (not pushed; ask before pushing or merging). Every code commit is logged in `SKIPPED_SKILLS.md`. 138 tests pass (`uv run pytest`). Mode: full auto except design decisions; I run every real-data command.
 1. ✅ 2026 data: `scripts/convert_2026.py` (one-time; already run, I hand-edited the output `data/Giving Tree 2026 tabular.xlsx` — never rerun it with `--force`) and `scripts/load_2026.py`. Real: 65 families, 64 deliveries, 1 pickup (E-4), 147 kids.
 2. ✅ Geocode: `scripts/geocode_2026.py` -> `data/families-2026-geocoded.csv`. Real: 63 address_found + 1 manual (E-10), 0 to review, farthest 6.8 mi (radius 15). Backups: `data/families-2026-geocoded.bak.csv`, `.manual-backup.csv`. Hand fix = enter lat/long and set status (col B) to `manual`; review_reason is recomputed.
-3. ✅ Distance: `scripts/distance_2026.py`, haversine x 1.3 at 25 mph. OSRM not done (optional).
+3. ✅ Distance: `scripts/distance_2026.py`, haversine x 1.3 at 25 mph. Being replaced by OSRM (step 5b).
 4. ✅ Solver: `scripts/solve_2026.py` + `scripts/drivers_2026.py`. Min 4 stops/driver (soft, applies to empty routes too), soft 45-min target per route, drops reported. Real run with fake drivers (`fixtures/drivers-2026-fake.csv`, 11 confirmed): all 64 routed; most routes 42–45 min, two sedans ~62 min (6.8-mi outlier).
-5. ✅ Output (code done 2026-11-13, my checks pending): `scripts/output_2026.py` -> `data/routes-2026.xlsx` (Summary with Maps links, a tab per driver, Pickups, Not routed if any) and `data/routes-2026-map.html` (codes only; Esri tiles because OSM blocks file:// pages and CARTO now watermarks keyless use). **Start next session here:** I confirm (a) map shows streets after rerunning output, (b) one driver's Maps link opens right on my phone, (c) driver tab columns suit drivers.
-6. Real-data test Sunday 11-15 with real drivers saved as `data/drivers-2026.csv` (columns `driver_id, name, phone, vehicle, capacity_boxes, confirmed`; blank capacity = 2 boxes); fixes; merge to main Monday 11-16 after I agree.
+5. ✅ Output (code done 2026-11-13, my checks pending): `scripts/output_2026.py` -> `data/routes-2026.xlsx` (Summary with Maps links, a tab per driver, Pickups, Not routed if any) and `data/routes-2026-map.html` (codes only; Esri tiles because OSM blocks file:// pages and CARTO now watermarks keyless use). Checks: (a) ✅ map shows streets (2026-11-13); (b) one driver's Maps link opens right on my phone, (c) driver tab columns suit drivers — both pending.
+5b. ✅ Code (2026-11-13): `scripts/routing.py` (OSRM adapter, cache `data/osrm-cache.json`), wired into distance/solve/output; `--allow-estimate` flag on all three; offline fake OSRM in `tests/conftest.py`. **Start next session here:** I rerun solve + output on real data, check map follows roads, compare route times vs. old estimates, then decide on the 45-min target.
+6. Real-data end-to-end test with real drivers saved as `data/drivers-2026.csv` (columns `driver_id, name, phone, vehicle, capacity_boxes, confirmed`; blank capacity = 2 boxes); fixes; merge to main after I agree. Then a walkthrough doc of the routing build so I can rebuild it.
 
 Run order (from `solver/`): `uv run python scripts/geocode_2026.py` -> `uv run python scripts/solve_2026.py` -> `uv run python scripts/output_2026.py`. Defaults point at `data/` files; for fake drivers pass the workbook, geocoded csv and `fixtures/drivers-2026-fake.csv` as the first three args to solve and output.
 
-Open/optional: a `run_2026.py` wrapper for the three steps (offered, not answered); a check for lat/long hand-edited without status=manual; OSRM road times; case-study material Phase 2 section (proposed, not approved; log any data-exception use there).
+Open/optional: a `run_2026.py` wrapper for the three steps (offered, not answered); a check for lat/long hand-edited without status=manual; self-hosted OSRM in Docker (later); case-study material Phase 2 section (proposed, not approved; log any data-exception use there).
 
 Older plan (pre-sprint; items above supersede where they overlap). Next, in order:
 5. Finish `scripts/geocode.py`, tested against `fixtures/families-fake.csv` first:
@@ -142,3 +143,5 @@ print(location.address, location.latitude, location.longitude)
 - Build order: solver first, then the chair's route review screen (map plus adjustable stop lists), then family sign-up and approvals. Google Forms keeps handling applications this season.
 - The app and solver talk through a JSON contract: the app sends stops, gift units, car capacities, rules and locked stops; the solver returns ordered stops per driver plus anything it couldn't assign. Define this contract early.
 - Live driver tracking is a stretch goal. This season, drivers can share their location with the coordinator through Google Maps or Find My, and a "Delivered" button per stop is the lighter in-app option.
+- Real road times come from OSRM, not Google (decided 2026-11-13). Google's terms block caching past 30 days and require Google maps for display, and need a billing key. All OSRM calls go through one adapter (`travel_matrix`, `route_path`); the server URL is config, so the public demo server now swaps for a self-hosted Docker copy later. Responses are cached in `data/`. Only lat/long is sent, never codes or names.
+- No silent fallback: if OSRM is unreachable the run stops. Straight-line estimates only with an explicit `--allow-estimate` flag, and output is labeled as estimated.
