@@ -27,3 +27,15 @@ DETOUR_FACTOR = 1.3      # roads are longer than a straight line
 AVG_SPEED_MPH = 25       # average driving speed for the time estimate
 MATRIX_OUTPUT = 'data/distance-matrix-2026.csv'
 DEPOT_LABEL = 'DEPOT'
+
+# Drivers and capacity.
+DRIVERS_INPUT = 'data/drivers-2026.csv'   # CSV or .xlsx; columns driver_id, name, phone, vehicle, capacity_boxes, confirmed
+STANDARD_CAPACITY_BOXES = 2   # used when a driver's capacity is blank
+BAGS_PER_KID = 1
+BAGS_PER_BOX = 4
+
+# Solver.
+MIN_STOPS_PER_DRIVER = 4      # lowered automatically when there are too many drivers for the stops
+SERVICE_MINUTES = 5           # time at each door
+SOLVER_TIME_LIMIT_S = 30
+ROUTES_OUTPUT = 'data/routes-2026.csv'

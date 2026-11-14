@@ -1,0 +1,122 @@
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+import config_2026 as cfg
+import drivers_2026 as dr
+import solve_2026 as s
+
+FIXTURES = Path(__file__).parents[1] / 'fixtures'
+
+
+# ---- drivers ----
+
+def test_fake_driver_fixture():
+    drivers, warnings = dr.load_drivers(FIXTURES / 'drivers-fake.csv')
+    ids = list(drivers['driver_id'])
+    assert 'D-09' not in ids                      # not confirmed
+    assert len(ids) == 14
+    d13 = drivers.set_index('driver_id').loc['D-13']
+    assert d13['capacity_boxes'] == cfg.STANDARD_CAPACITY_BOXES
+    assert d13['capacity_bags'] == cfg.STANDARD_CAPACITY_BOXES * cfg.BAGS_PER_BOX
+    assert ('D-13', f'blank capacity; using standard {cfg.STANDARD_CAPACITY_BOXES} boxes') in warnings
+
+
+def write_drivers(tmp_path, rows):
+    p = tmp_path / 'drivers.csv'
+    pd.DataFrame(rows, columns=['driver_id', 'name', 'phone', 'vehicle', 'capacity_boxes', 'confirmed']).to_csv(p, index=False)
+    return p
+
+
+@pytest.mark.parametrize('rows, message', [
+    ([('D-1', 'a', '', 'suv', '4', 'yes'), ('D-1', 'b', '', 'suv', '4', 'yes')], 'duplicate driver ids'),
+    ([('D-1', 'a', '', 'suv', 'big', 'yes')], 'not a positive number'),
+    ([('D-1', 'a', '', 'suv', '4', 'no')], 'no confirmed drivers'),
+])
+def test_driver_errors(tmp_path, rows, message):
+    with pytest.raises(dr.DriverError, match=message):
+        dr.load_drivers(write_drivers(tmp_path, rows))
+
+
+def test_driver_xlsx_and_messy_headers(tmp_path):
+    p = tmp_path / 'd.xlsx'
+    pd.DataFrame({'Driver ID': ['D-1'], 'Capacity Boxes': [4], 'Confirmed ': ['Yes']}).to_excel(p, index=False)
+    drivers, _ = dr.load_drivers(p)
+    assert drivers.at[0, 'capacity_bags'] == 16
+
+
+# ---- solver core ----
+
+def line_matrix(n, step=60):
+    """Depot at 0, stops on a line, step seconds apart."""
+    return [[abs(i - j) * step for j in range(n)] for i in range(n)]
+
+
+def stops_of(routes):
+    return [[node for node, _, _ in r] for r, _ in routes]
+
+
+@pytest.mark.parametrize('n_stops, n_drivers, wanted, expected', [
+    (64, 10, 4, 4), (10, 5, 4, 2), (3, 5, 4, 0), (8, 2, 4, 4)])
+def test_effective_min_stops(n_stops, n_drivers, wanted, expected):
+    assert s.effective_min_stops(n_stops, n_drivers, wanted) == expected
+
+
+def test_all_routed_capacity_respected():
+    m = line_matrix(9)
+    demands = [0, 2, 3, 1, 2, 4, 1, 2, 3]
+    routes, dropped, _ = s.solve(m, demands, [10, 10], min_stops=2, time_limit_s=1)
+    assert dropped == []
+    visited = sorted(n for r in stops_of(routes) for n in r)
+    assert visited == list(range(1, 9))
+    for r, _ in routes:
+        assert sum(demands[n] for n, _, _ in r) <= 10
+
+
+def test_every_driver_gets_min_stops():
+    m = line_matrix(9)
+    routes, _, used = s.solve(m, [0] + [1] * 8, [100, 100, 100], min_stops=2, time_limit_s=1)
+    assert used == 2
+    assert all(len(r) >= 2 for r in stops_of(routes))
+
+
+def test_too_little_capacity_drops_and_reports():
+    m = line_matrix(5)
+    routes, dropped, _ = s.solve(m, [0, 4, 4, 4, 4], [8], min_stops=0, time_limit_s=1)
+    assert len(dropped) == 2
+    assert sum(len(r) for r in stops_of(routes)) == 2
+
+
+def test_arrival_times_increase_and_include_service():
+    m = line_matrix(4, step=60)
+    routes, _, _ = s.solve(m, [0, 1, 1, 1], [10], min_stops=0, service_s=300, time_limit_s=1)
+    route, back = routes[0]
+    times = [t for _, t, _ in route]
+    assert times == sorted(times)
+    assert back >= times[-1] + 300
+
+
+# ---- end to end on fake data ----
+
+def test_build_routes_end_to_end():
+    families = pd.DataFrame({'code': ['T-1', 'T-2', 'T-3', 'T-4', 'T-5'], 'num_kids': [2, 3, 1, 4, 2]})
+    geocoded = pd.DataFrame({
+        'code': ['T-1', 'T-2', 'T-3', 'T-4', 'T-5'],
+        'status': ['address_found', 'address_found', 'pick_up', 'manual', 'address_found'],
+        'lat': [37.52, 37.53, '', 37.56, 37.57], 'long': [-122.28, -122.29, '', -122.31, -122.33]})
+    drivers = pd.DataFrame({'driver_id': ['D-1', 'D-2'], 'capacity_bags': [8, 16]})
+    routes, summary, dropped, _ = s.build_routes(families, geocoded, drivers, time_limit_s=1)
+    assert dropped == []
+    assert sorted(routes['code']) == ['T-1', 'T-2', 'T-4', 'T-5']   # pickup T-3 not routed
+    assert summary['bags'].sum() == 2 + 3 + 4 + 2
+    assert (summary['bags'] <= summary['capacity_bags']).all()
+
+
+def test_build_routes_reports_oversized_family():
+    families = pd.DataFrame({'code': ['T-1', 'T-2'], 'num_kids': [2, 20]})
+    geocoded = pd.DataFrame({'code': ['T-1', 'T-2'], 'status': ['address_found'] * 2,
+                             'lat': [37.52, 37.53], 'long': [-122.28, -122.29]})
+    drivers = pd.DataFrame({'driver_id': ['D-1'], 'capacity_bags': [8]})
+    _, _, dropped, _ = s.build_routes(families, geocoded, drivers, time_limit_s=1)
+    assert dropped == [('T-2', 'needs more bags than any car holds')]

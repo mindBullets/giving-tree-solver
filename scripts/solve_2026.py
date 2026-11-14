@@ -1,0 +1,148 @@
+"""Builds delivery routes with OR-Tools (capacitated vehicle routing).
+
+- The church is the depot: every route starts and ends there.
+- Each confirmed driver is one vehicle with a capacity in bags (boxes x BAGS_PER_BOX).
+- Each family needs num_kids x BAGS_PER_KID bags.
+- Every driver should get at least MIN_STOPS_PER_DRIVER stops (soft; lowered automatically
+  when there are more drivers than the stops allow).
+- Cost = drive time + SERVICE_MINUTES per stop, with a balance term so no route runs far longer.
+- A family that can't fit is dropped and reported, never silently lost.
+
+Output (data/, codes and driver ids only): one row per stop, in driving order.
+
+Usage: uv run python scripts/solve_2026.py [tabular workbook] [geocoded csv] [drivers file] [routes csv]
+"""
+import sys
+
+import pandas as pd
+from ortools.constraint_solver import pywrapcp, routing_enums_pb2
+
+import config_2026 as cfg
+from distance_2026 import MissingCoordinates, build_matrix, load_stops
+from drivers_2026 import DriverError, load_drivers
+from load_2026 import LoadError, load_families
+
+DROP_PENALTY = 10_000_000      # far above any route cost, so dropping is a last resort
+MIN_STOPS_PENALTY = 100_000    # per missing stop below the minimum
+BALANCE_COEFFICIENT = 100      # weight on the longest route's time
+HORIZON_S = 12 * 3600
+
+
+def effective_min_stops(n_stops, n_drivers, wanted=cfg.MIN_STOPS_PER_DRIVER):
+    return max(0, min(wanted, n_stops // n_drivers)) if n_drivers else 0
+
+
+def solve(matrix, demands, capacities, min_stops=cfg.MIN_STOPS_PER_DRIVER,
+          service_s=cfg.SERVICE_MINUTES * 60, time_limit_s=cfg.SOLVER_TIME_LIMIT_S):
+    """matrix: seconds, node 0 = depot. demands: bags per node (0 for depot).
+    Returns (routes: list per vehicle of [(node, arrival_s, load_after)], dropped nodes, min_stops used)."""
+    n, v = len(matrix), len(capacities)
+    manager = pywrapcp.RoutingIndexManager(n, v, 0)
+    routing = pywrapcp.RoutingModel(manager)
+
+    def time_cb(i, j):
+        a, b = manager.IndexToNode(i), manager.IndexToNode(j)
+        return matrix[a][b] + (service_s if a != 0 else 0)
+    time_idx = routing.RegisterTransitCallback(time_cb)
+    routing.SetArcCostEvaluatorOfAllVehicles(time_idx)
+    routing.AddDimension(time_idx, 0, HORIZON_S, True, 'Time')
+    time_dim = routing.GetDimensionOrDie('Time')
+    time_dim.SetGlobalSpanCostCoefficient(BALANCE_COEFFICIENT)
+
+    demand_idx = routing.RegisterUnaryTransitCallback(lambda i: demands[manager.IndexToNode(i)])
+    routing.AddDimensionWithVehicleCapacity(demand_idx, 0, list(capacities), True, 'Bags')
+    bags_dim = routing.GetDimensionOrDie('Bags')
+
+    used_min = effective_min_stops(n - 1, v, min_stops)
+    if used_min:
+        count_idx = routing.RegisterUnaryTransitCallback(lambda i: 0 if manager.IndexToNode(i) == 0 else 1)
+        routing.AddDimension(count_idx, 0, n, True, 'Stops')
+        stops_dim = routing.GetDimensionOrDie('Stops')
+        for k in range(v):
+            stops_dim.SetCumulVarSoftLowerBound(routing.End(k), used_min, MIN_STOPS_PENALTY)
+
+    for node in range(1, n):
+        routing.AddDisjunction([manager.NodeToIndex(node)], DROP_PENALTY)
+
+    params = pywrapcp.DefaultRoutingSearchParameters()
+    params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+    params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+    params.time_limit.FromSeconds(int(time_limit_s))
+    solution = routing.SolveWithParameters(params)
+    if solution is None:
+        raise RuntimeError('OR-Tools found no solution')
+
+    routes, visited = [], set()
+    for k in range(v):
+        idx, route = routing.Start(k), []
+        idx = solution.Value(routing.NextVar(idx))
+        while not routing.IsEnd(idx):
+            node = manager.IndexToNode(idx)
+            route.append((node, solution.Value(time_dim.CumulVar(idx)), solution.Value(bags_dim.CumulVar(idx))))
+            visited.add(node)
+            idx = solution.Value(routing.NextVar(idx))
+        back = solution.Value(time_dim.CumulVar(idx))
+        routes.append((route, back))
+    dropped = [node for node in range(1, n) if node not in visited]
+    return routes, dropped, used_min
+
+
+def build_routes(families, geocoded, drivers, **solve_kw):
+    """Returns (routes DataFrame, per-driver summary DataFrame, dropped list of (code, reason), min_stops)."""
+    stops = load_stops(geocoded)
+    bags_by_code = dict(zip(families['code'], families['num_kids'] * cfg.BAGS_PER_KID))
+    codes = list(stops['code'])
+    unknown = [c for c in codes[1:] if c not in bags_by_code]
+    if unknown:
+        raise LoadError(f'geocoded codes not in the workbook: {unknown}')
+    demands = [0] + [int(bags_by_code[c]) for c in codes[1:]]
+    capacities = list(drivers['capacity_bags'])
+
+    routes, dropped, used_min = solve(build_matrix(stops), demands, capacities, **solve_kw)
+
+    rows, summary = [], []
+    for k, (route, back_s) in enumerate(routes):
+        did = drivers.at[k, 'driver_id']
+        for order, (node, arrive_s, load_after) in enumerate(route, start=1):
+            rows.append({'driver_id': did, 'stop': order, 'code': codes[node], 'bags': demands[node],
+                         'arrive_min': round(arrive_s / 60)})
+        summary.append({'driver_id': did, 'stops': len(route), 'bags': sum(demands[n] for n, _, _ in route),
+                        'capacity_bags': capacities[k], 'route_min': round(back_s / 60)})
+    max_cap = max(capacities)
+    dropped_out = [(codes[n], 'needs more bags than any car holds' if demands[n] > max_cap
+                    else 'did not fit in the available cars') for n in dropped]
+    return (pd.DataFrame(rows, columns=['driver_id', 'stop', 'code', 'bags', 'arrive_min']),
+            pd.DataFrame(summary), dropped_out, used_min)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    paths = argv + [None] * (4 - len(argv))
+    workbook = paths[0] or cfg.LOADER_INPUT
+    geocoded_path = paths[1] or cfg.GEOCODED_OUTPUT
+    drivers_path = paths[2] or cfg.DRIVERS_INPUT
+    out_path = paths[3] or cfg.ROUTES_OUTPUT
+    try:
+        families, _ = load_families(workbook)
+        drivers, dwarn = load_drivers(drivers_path)
+        geocoded = pd.read_csv(geocoded_path, dtype={'code': str}, keep_default_na=False)
+        routes, summary, dropped, used_min = build_routes(families, geocoded, drivers)
+    except (LoadError, DriverError, MissingCoordinates) as e:
+        sys.exit(f'STOP: {e}')
+    for d, w in dwarn:
+        print(f'driver {d}: {w}')
+    routes.to_csv(out_path, index=False)
+
+    total_bags = int(summary['bags'].sum())
+    print(f'drivers: {len(summary)}  stops routed: {len(routes)}  bags: {total_bags} of '
+          f'{int(summary["capacity_bags"].sum())} capacity  min stops per driver: {used_min}')
+    print(summary.to_string(index=False))
+    if dropped:
+        print(f'NOT ROUTED ({len(dropped)}): ' + ', '.join(f'{c} ({r})' for c, r in dropped))
+    else:
+        print('every delivery family is routed')
+    print(f'wrote {out_path}')
+
+
+if __name__ == '__main__':
+    main()
