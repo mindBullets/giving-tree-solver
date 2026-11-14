@@ -46,3 +46,4 @@ OUTPUT_MAP = 'data/routes-2026-map.html'
 # Google Maps directions links: 9 stops between start and end fit in one link in the app and on
 # desktop (mobile browsers without the app allow only 3). Longer routes are split into more links.
 MAPS_MAX_WAYPOINTS = 9
+TARGET_ROUTE_MINUTES = 45     # routes longer than this are penalized (soft), which spreads long trips out

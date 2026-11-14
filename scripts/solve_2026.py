@@ -25,6 +25,7 @@ from load_2026 import LoadError, load_families
 DROP_PENALTY = 10_000_000      # far above any route cost, so dropping is a last resort
 MIN_STOPS_PENALTY = 1_000_000  # per missing stop below the minimum; outranks balance and drive time
 BALANCE_COEFFICIENT = 100      # weight on the longest route's time
+OVER_TARGET_COEFFICIENT = 100  # per second a route runs past TARGET_ROUTE_MINUTES
 HORIZON_S = 12 * 3600
 
 
@@ -33,7 +34,8 @@ def effective_min_stops(n_stops, n_drivers, wanted=cfg.MIN_STOPS_PER_DRIVER):
 
 
 def solve(matrix, demands, capacities, min_stops=cfg.MIN_STOPS_PER_DRIVER,
-          service_s=cfg.SERVICE_MINUTES * 60, time_limit_s=cfg.SOLVER_TIME_LIMIT_S):
+          service_s=cfg.SERVICE_MINUTES * 60, time_limit_s=cfg.SOLVER_TIME_LIMIT_S,
+          target_route_s=cfg.TARGET_ROUTE_MINUTES * 60):
     """matrix: seconds, node 0 = depot. demands: bags per node (0 for depot).
     Returns (routes: list per vehicle of [(node, arrival_s, load_after)], dropped nodes, min_stops used)."""
     n, v = len(matrix), len(capacities)
@@ -48,6 +50,10 @@ def solve(matrix, demands, capacities, min_stops=cfg.MIN_STOPS_PER_DRIVER,
     routing.AddDimension(time_idx, 0, HORIZON_S, True, 'Time')
     time_dim = routing.GetDimensionOrDie('Time')
     time_dim.SetGlobalSpanCostCoefficient(BALANCE_COEFFICIENT)
+    # Every route over the target pays per extra second, so each long route is pushed down
+    # (the global span term alone only sees the single longest route).
+    for k in range(v):
+        time_dim.SetCumulVarSoftUpperBound(routing.End(k), target_route_s, OVER_TARGET_COEFFICIENT)
 
     demand_idx = routing.RegisterUnaryTransitCallback(lambda i: demands[manager.IndexToNode(i)])
     routing.AddDimensionWithVehicleCapacity(demand_idx, 0, list(capacities), True, 'Bags')

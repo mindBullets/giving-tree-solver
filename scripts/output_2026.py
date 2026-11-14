@@ -108,7 +108,9 @@ def _link(cell, url, text):
 
 def build_map(path, routes, geocoded, drivers):
     geo = geocoded.set_index('code')
-    m = folium.Map(location=[cfg.DEPOT['lat'], cfg.DEPOT['long']], zoom_start=13)  # OSM tiles + credit
+    # OSM's own tile servers block pages opened from disk (file://), so use CARTO's OSM-based
+    # tiles, which allow it. Attribution credits (c) OpenStreetMap contributors and (c) CARTO.
+    m = folium.Map(location=[cfg.DEPOT['lat'], cfg.DEPOT['long']], zoom_start=13, tiles='cartodbpositron')
     folium.Marker([cfg.DEPOT['lat'], cfg.DEPOT['long']], tooltip='Church (start and end)',
                   icon=folium.Icon(color='black', icon='home')).add_to(m)
     for k, did in enumerate(drivers['driver_id']):
