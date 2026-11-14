@@ -8,9 +8,13 @@
 - Cost = drive time + SERVICE_MINUTES per stop, with a balance term so no route runs far longer.
 - A family that can't fit is dropped and reported, never silently lost.
 
-Output (data/, codes and driver ids only): one row per stop, in driving order.
+Drive times come from OSRM (see distance_2026). If OSRM is unreachable the run stops, unless
+--allow-estimate is given; then straight-line estimates are used and every row says so.
 
-Usage: uv run python scripts/solve_2026.py [tabular workbook] [geocoded csv] [drivers file] [routes csv]
+Output (data/, codes and driver ids only): one row per stop, in driving order, with a time_source
+column ('osrm' or 'estimate') so the output step can label estimated routes.
+
+Usage: uv run python scripts/solve_2026.py [tabular workbook] [geocoded csv] [drivers file] [routes csv] [--allow-estimate]
 """
 import sys
 
@@ -18,7 +22,8 @@ import pandas as pd
 from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
 import config_2026 as cfg
-from distance_2026 import MissingCoordinates, build_matrix, load_stops
+import routing
+from distance_2026 import ALLOW_ESTIMATE_FLAG, MissingCoordinates, build_matrix, load_stops, split_flag
 from drivers_2026 import DriverError, load_drivers
 from load_2026 import LoadError, load_families
 
@@ -27,6 +32,7 @@ MIN_STOPS_PENALTY = 1_000_000  # per missing stop below the minimum; outranks ba
 BALANCE_COEFFICIENT = 100      # weight on the longest route's time
 OVER_TARGET_COEFFICIENT = 100  # per second a route runs past TARGET_ROUTE_MINUTES
 HORIZON_S = 12 * 3600
+ROUTE_COLUMNS = ['driver_id', 'stop', 'code', 'bags', 'arrive_min', 'time_source']
 
 
 def effective_min_stops(n_stops, n_drivers, wanted=cfg.MIN_STOPS_PER_DRIVER):
@@ -95,7 +101,7 @@ def solve(matrix, demands, capacities, min_stops=cfg.MIN_STOPS_PER_DRIVER,
     return routes, dropped, used_min
 
 
-def build_routes(families, geocoded, drivers, **solve_kw):
+def build_routes(families, geocoded, drivers, allow_estimate=False, matrix_fn=None, **solve_kw):
     """Returns (routes DataFrame, per-driver summary DataFrame, dropped list of (code, reason), min_stops)."""
     stops = load_stops(geocoded)
     bags_by_code = dict(zip(families['code'], families['num_kids'] * cfg.BAGS_PER_KID))
@@ -106,25 +112,27 @@ def build_routes(families, geocoded, drivers, **solve_kw):
     demands = [0] + [int(bags_by_code[c]) for c in codes[1:]]
     capacities = list(drivers['capacity_bags'])
 
-    routes, dropped, used_min = solve(build_matrix(stops), demands, capacities, **solve_kw)
+    matrix, estimated = build_matrix(stops, allow_estimate, matrix_fn)
+    source = 'estimate' if estimated else 'osrm'
+    routes, dropped, used_min = solve(matrix, demands, capacities, **solve_kw)
 
     rows, summary = [], []
     for k, (route, back_s) in enumerate(routes):
         did = drivers.at[k, 'driver_id']
         for order, (node, arrive_s, load_after) in enumerate(route, start=1):
             rows.append({'driver_id': did, 'stop': order, 'code': codes[node], 'bags': demands[node],
-                         'arrive_min': round(arrive_s / 60)})
+                         'arrive_min': round(arrive_s / 60), 'time_source': source})
         summary.append({'driver_id': did, 'stops': len(route), 'bags': sum(demands[n] for n, _, _ in route),
                         'capacity_bags': capacities[k], 'route_min': round(back_s / 60)})
     max_cap = max(capacities)
     dropped_out = [(codes[n], 'needs more bags than any car holds' if demands[n] > max_cap
                     else 'did not fit in the available cars') for n in dropped]
-    return (pd.DataFrame(rows, columns=['driver_id', 'stop', 'code', 'bags', 'arrive_min']),
+    return (pd.DataFrame(rows, columns=ROUTE_COLUMNS),
             pd.DataFrame(summary), dropped_out, used_min)
 
 
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
+    argv, allow_estimate = split_flag(sys.argv[1:] if argv is None else argv)
     paths = argv + [None] * (4 - len(argv))
     workbook = paths[0] or cfg.LOADER_INPUT
     geocoded_path = paths[1] or cfg.GEOCODED_OUTPUT
@@ -134,9 +142,11 @@ def main(argv=None):
         families, _ = load_families(workbook)
         drivers, dwarn = load_drivers(drivers_path)
         geocoded = pd.read_csv(geocoded_path, dtype={'code': str}, keep_default_na=False)
-        routes, summary, dropped, used_min = build_routes(families, geocoded, drivers)
+        routes, summary, dropped, used_min = build_routes(families, geocoded, drivers, allow_estimate)
     except (LoadError, DriverError, MissingCoordinates) as e:
         sys.exit(f'STOP: {e}')
+    except routing.RoutingUnavailable as e:
+        sys.exit(f'STOP: {e}. Try again later, or rerun with {ALLOW_ESTIMATE_FLAG} for straight-line estimates.')
     for d, w in dwarn:
         print(f'driver {d}: {w}')
     routes.to_csv(out_path, index=False)
@@ -144,6 +154,8 @@ def main(argv=None):
     total_bags = int(summary['bags'].sum())
     print(f'drivers: {len(summary)}  stops routed: {len(routes)}  bags: {total_bags} of '
           f'{int(summary["capacity_bags"].sum())} capacity  min stops per driver: {used_min}')
+    if (routes['time_source'] == 'estimate').any():
+        print('TIMES ARE ESTIMATED (straight line), not OSRM road times')
     print(summary.to_string(index=False))
     short = summary.loc[summary['stops'] < used_min, 'driver_id'].tolist()
     if short:

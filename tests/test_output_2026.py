@@ -6,6 +6,8 @@ from openpyxl import load_workbook
 
 import config_2026 as cfg
 import output_2026 as o
+import routing
+from conftest import osrm_down
 
 CHURCH = 'Church, San Mateo'
 
@@ -65,7 +67,7 @@ def fake():
         'is_pickup': [False, False, True, False], 'notes': ['dog', '', 'pickup note', ''],
         'num_kids': [2, 3, 1, 2]})
     routes = pd.DataFrame({'driver_id': ['D-1', 'D-1'], 'stop': [1, 2], 'code': ['T-2', 'T-1'],
-                           'bags': [3, 2], 'arrive_min': [8, 15]})
+                           'bags': [3, 2], 'arrive_min': [8, 15], 'time_source': ['osrm', 'osrm']})
     drivers = pd.DataFrame({'driver_id': ['D-1', 'D-2'], 'name': ['Test Driver', 'Idle Driver'],
                             'phone': ['', ''], 'vehicle': ['SUV', 'sedan'], 'capacity_bags': [16, 8]})
     geocoded = pd.DataFrame({'code': ['T-1', 'T-2', 'T-3', 'T-4'],
@@ -137,3 +139,50 @@ def test_main_end_to_end(tmp_path, fake):
     out_wb, out_map = tmp_path / 'out.xlsx', tmp_path / 'out.html'
     o.main([str(wb), str(geo), str(drv), str(rt)], out_workbook=out_wb, out_map=out_map)
     assert out_wb.exists() and out_map.exists()
+
+
+def test_map_draws_road_path_church_to_church(tmp_path, fake):
+    _, routes, drivers, geocoded = fake
+    asked = []
+
+    def path(points):
+        asked.append(points)
+        return [[37.0, -122.0], [37.123456, -122.654321], [37.0, -122.0]]
+    straight = o.build_map(tmp_path / 'm.html', routes, geocoded, drivers, path_fn=path)
+    assert straight is False and len(asked) == 1   # D-2 has no stops, so no path asked
+    church = (cfg.DEPOT['lat'], cfg.DEPOT['long'])
+    assert asked[0] == [church, (37.53, -122.29), (37.52, -122.28), church]
+    html = (tmp_path / 'm.html').read_text(encoding='utf-8')
+    assert '37.123456' in html and 'ESTIMATED' not in html
+
+
+def test_map_osrm_down_stops_without_flag(tmp_path, fake, monkeypatch):
+    monkeypatch.setattr(routing, '_http_get', osrm_down)
+    _, routes, drivers, geocoded = fake
+    with pytest.raises(routing.RoutingUnavailable):
+        o.build_map(tmp_path / 'm.html', routes, geocoded, drivers)
+
+
+def test_map_osrm_down_with_flag_draws_straight_and_labels(tmp_path, fake, monkeypatch):
+    monkeypatch.setattr(routing, '_http_get', osrm_down)
+    _, routes, drivers, geocoded = fake
+    assert o.build_map(tmp_path / 'm.html', routes, geocoded, drivers, allow_estimate=True) is True
+    assert 'routes drawn as straight lines' in (tmp_path / 'm.html').read_text(encoding='utf-8')
+
+
+@pytest.mark.parametrize('sources, expected', [(['osrm', 'osrm'], False), (['estimate', 'estimate'], True), (None, True)])
+def test_times_estimated(fake, sources, expected):
+    _, routes, _, _ = fake
+    routes = routes.drop(columns='time_source') if sources is None else routes.assign(time_source=sources)
+    assert o.times_estimated(routes) is expected
+
+
+def test_estimated_routes_labeled_in_workbook_and_map(tmp_path, fake):
+    families, routes, drivers, geocoded = fake
+    routes = routes.assign(time_source='estimate')
+    p = tmp_path / 'r.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers), note=o.ESTIMATE_NOTE)
+    ws = load_workbook(p)['Summary']
+    assert any('ESTIMATED' in str(c.value) for row in ws.iter_rows() for c in row)
+    o.build_map(tmp_path / 'm.html', routes, geocoded, drivers)
+    assert 'ESTIMATED: times from straight-line distance' in (tmp_path / 'm.html').read_text(encoding='utf-8')

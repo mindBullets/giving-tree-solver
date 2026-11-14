@@ -22,7 +22,18 @@ COUNTRY = 'USA'
 LOADER_INPUT = 'data/Giving Tree 2026 tabular.xlsx'
 GEOCODED_OUTPUT = 'data/families-2026-geocoded.csv'
 
-# Distance matrix (straight-line estimate until real road times are added).
+# Road routing (OSRM: drive times between stops and road paths for the map, no traffic).
+# Public demo server for now; switch to a self-hosted copy (Docker) by changing OSRM_URL only.
+# Only lat/long is sent, never codes or names. Answers are saved in OSRM_CACHE so reruns don't ask again.
+OSRM_URL = 'https://router.project-osrm.org'
+OSRM_PROFILE = 'driving'
+OSRM_TIMEOUT_S = 30
+OSRM_MIN_INTERVAL_S = 1         # demo server policy: at most 1 request per second
+OSRM_MAX_TABLE_POINTS = 100     # demo server's limit on points in one matrix request
+OSRM_USER_AGENT = 'giving-tree-route-solver'   # demo server policy: identify the app
+OSRM_CACHE = 'data/osrm-cache.json'
+
+# Straight-line estimate, used only when a run is started with --allow-estimate and OSRM is unreachable.
 DETOUR_FACTOR = 1.3      # roads are longer than a straight line
 AVG_SPEED_MPH = 25       # average driving speed for the time estimate
 MATRIX_OUTPUT = 'data/distance-matrix-2026.csv'

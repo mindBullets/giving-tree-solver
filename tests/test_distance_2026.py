@@ -3,6 +3,8 @@ import pytest
 
 import config_2026 as cfg
 import distance_2026 as d
+import routing
+from conftest import osrm_down
 
 
 def geocoded(rows):
@@ -36,8 +38,8 @@ def test_travel_seconds_formula():
     assert isinstance(s, int)
 
 
-def test_matrix_square_symmetric_zero_diagonal():
-    m = d.build_matrix(d.load_stops(GOOD))
+def test_estimate_matrix_square_symmetric_zero_diagonal():
+    m = d.estimate_matrix(d.load_stops(GOOD))
     assert len(m) == 3 and all(len(r) == 3 for r in m)
     assert all(m[i][i] == 0 for i in range(3))
     assert all(m[i][j] == m[j][i] for i in range(3) for j in range(3))
@@ -57,3 +59,43 @@ def test_main_stop_message(tmp_path):
     geocoded([('T-1', 'not_found', '', '')]).to_csv(src, index=False)
     with pytest.raises(SystemExit, match='STOP: deliveries with no lat/long'):
         d.main([str(src), str(tmp_path / 'm.csv')])
+
+
+def test_build_matrix_uses_osrm_in_stop_order():
+    seen = []
+
+    def fake(points):
+        seen.append(points)
+        return [[0, 1, 2], [3, 0, 4], [5, 6, 0]]
+    m, estimated = d.build_matrix(d.load_stops(GOOD), matrix_fn=fake)
+    assert m == [[0, 1, 2], [3, 0, 4], [5, 6, 0]] and estimated is False
+    assert seen[0][0] == (cfg.DEPOT['lat'], cfg.DEPOT['long']) and seen[0][1] == (37.52, -122.28)
+
+
+def test_osrm_down_stops_without_flag(monkeypatch):
+    monkeypatch.setattr(routing, '_http_get', osrm_down)
+    with pytest.raises(routing.RoutingUnavailable):
+        d.build_matrix(d.load_stops(GOOD))
+
+
+def test_osrm_down_with_flag_falls_back_and_says_so(monkeypatch, capsys):
+    monkeypatch.setattr(routing, '_http_get', osrm_down)
+    stops = d.load_stops(GOOD)
+    m, estimated = d.build_matrix(stops, allow_estimate=True)
+    assert estimated is True and m == d.estimate_matrix(stops)
+    assert 'ESTIMATES' in capsys.readouterr().out
+
+
+def test_main_osrm_down_message_names_the_flag(tmp_path, monkeypatch):
+    monkeypatch.setattr(routing, '_http_get', osrm_down)
+    src = tmp_path / 'geo.csv'
+    GOOD.to_csv(src, index=False)
+    with pytest.raises(SystemExit, match='--allow-estimate'):
+        d.main([str(src), str(tmp_path / 'm.csv')])
+    d.main([str(src), str(tmp_path / 'm.csv'), '--allow-estimate'])
+    assert (tmp_path / 'm.csv').exists()
+
+
+def test_split_flag():
+    assert d.split_flag(['a', '--allow-estimate', 'b']) == (['a', 'b'], True)
+    assert d.split_flag(['a']) == (['a'], False)

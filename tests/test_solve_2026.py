@@ -5,7 +5,9 @@ import pytest
 
 import config_2026 as cfg
 import drivers_2026 as dr
+import routing
 import solve_2026 as s
+from conftest import osrm_down
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures'
 
@@ -119,6 +121,7 @@ def test_build_routes_end_to_end():
     assert sorted(routes['code']) == ['T-1', 'T-2', 'T-4', 'T-5']   # pickup T-3 not routed
     assert summary['bags'].sum() == 2 + 3 + 4 + 2
     assert (summary['bags'] <= summary['capacity_bags']).all()
+    assert set(routes['time_source']) == {'osrm'}
 
 
 def test_build_routes_reports_oversized_family():
@@ -128,3 +131,23 @@ def test_build_routes_reports_oversized_family():
     drivers = pd.DataFrame({'driver_id': ['D-1'], 'capacity_bags': [8]})
     _, _, dropped, _ = s.build_routes(families, geocoded, drivers, time_limit_s=1)
     assert dropped == [('T-2', 'needs more bags than any car holds')]
+
+
+def five_families():
+    families = pd.DataFrame({'code': ['T-1', 'T-2'], 'num_kids': [1, 1]})
+    geocoded = pd.DataFrame({'code': ['T-1', 'T-2'], 'status': ['address_found'] * 2,
+                             'lat': [37.52, 37.53], 'long': [-122.28, -122.29]})
+    drivers = pd.DataFrame({'driver_id': ['D-1'], 'capacity_bags': [8]})
+    return families, geocoded, drivers
+
+
+def test_build_routes_osrm_down_stops(monkeypatch):
+    monkeypatch.setattr(routing, '_http_get', osrm_down)
+    with pytest.raises(routing.RoutingUnavailable):
+        s.build_routes(*five_families(), time_limit_s=1)
+
+
+def test_build_routes_estimate_is_marked(monkeypatch):
+    monkeypatch.setattr(routing, '_http_get', osrm_down)
+    routes, _, _, _ = s.build_routes(*five_families(), allow_estimate=True, time_limit_s=1)
+    assert set(routes['time_source']) == {'estimate'}
