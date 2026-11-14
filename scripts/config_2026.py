@@ -47,3 +47,8 @@ OUTPUT_MAP = 'data/routes-2026-map.html'
 # desktop (mobile browsers without the app allow only 3). Longer routes are split into more links.
 MAPS_MAX_WAYPOINTS = 9
 TARGET_ROUTE_MINUTES = 45     # routes longer than this are penalized (soft), which spreads long trips out
+# Map background tiles. OSM's own servers block pages opened from disk and CARTO now watermarks
+# keyless use, so default to Esri World Street Map. Geocoding still credits OpenStreetMap.
+MAP_TILES_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+MAP_TILES_ATTRIBUTION = ('Tiles &copy; Esri | Geocoding &copy; '
+                         '<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors')
