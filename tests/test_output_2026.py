@@ -89,7 +89,7 @@ def test_workbook(tmp_path, fake):
     assert list(d1['Unit'].fillna('')) == ['', '2']
     link = wb['D-1']['A1'].hyperlink.target
     q = params(link)
-    assert q['waypoints'] == '2 B St, San Carlos, CA 94070|1 A St, Belmont, CA 94002'
+    assert q['waypoints'] == '2 B St, San Carlos, CA 94070|1 A St #2, Belmont, CA 94002'   # T-1 has unit 2
     assert q['origin'] == q['destination'] == cfg.DEPOT['address']
 
     summary = pd.read_excel(p, sheet_name='Summary')
@@ -186,3 +186,9 @@ def test_estimated_routes_labeled_in_workbook_and_map(tmp_path, fake):
     assert any('ESTIMATED' in str(c.value) for row in ws.iter_rows() for c in row)
     o.build_map(tmp_path / 'm.html', routes, geocoded, drivers)
     assert 'ESTIMATED: times from straight-line distance' in (tmp_path / 'm.html').read_text(encoding='utf-8')
+
+
+@pytest.mark.parametrize('unit, expected', [('2', '1 A St #2, Belmont, CA 94002'), ('B', '1 A St #B, Belmont, CA 94002'),
+                                            ('', '1 A St, Belmont, CA 94002'), (None, '1 A St, Belmont, CA 94002')])
+def test_full_address_adds_unit_with_hash(unit, expected):
+    assert o.full_address({'street': '1 A St', 'unit': unit, 'city': 'Belmont', 'zip': '94002'}) == expected

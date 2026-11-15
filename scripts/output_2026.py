@@ -48,7 +48,11 @@ def maps_links(points, max_waypoints=cfg.MAPS_MAX_WAYPOINTS):
 
 
 def full_address(r):
-    return f'{r["street"]}, {r["city"]}, {cfg.STATE} {r["zip"]}'.strip()
+    """Address for Google Maps links: 'Street #Unit, City, CA Zip'. The '#' keeps a bare unit
+    like '2' from reading as part of the house number; Google treats it as an apartment."""
+    unit = str(r.get('unit', '') or '').strip()
+    street = f'{r["street"]} #{unit}' if unit else r['street']
+    return f'{street}, {r["city"]}, {cfg.STATE} {r["zip"]}'.strip()
 
 
 def build_tables(families, routes, drivers):
