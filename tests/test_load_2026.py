@@ -45,7 +45,8 @@ def test_rows_and_columns(book):
     fam, _ = L.load_families(book)
     assert list(fam['code']) == ['T-1', 'T-2', 'T-3', 'T-4', 'T-5', 'T-6', 'T-7']
     assert list(fam.columns) == ['code', 'parent1_name', 'parent2_name', 'phone1', 'phone2', 'street',
-                                 'unit', 'city', 'zip', 'is_pickup', 'notes', 'num_kids', 'geocode_query']
+                                 'unit', 'city', 'zip', 'is_pickup', 'notes', 'num_kids', 'geocode_query', 'bag_tags']
+    assert set(fam['bag_tags']) == {''}   # Bag_Tags column missing from the sheet -> blank
 
 
 def test_kid_details_never_loaded(book):
@@ -139,3 +140,20 @@ def test_main_stop_message(tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         L.main([str(p)])
     assert 'STOP: duplicate family codes' in str(e.value)
+
+
+def test_bag_tags_normalized(tmp_path):
+    families = [fam_row('T-1', Bag_Tags='12,13 ; 14'), fam_row('T-2', Bag_Tags=''), fam_row('T-3', Bag_Tags=21),
+                fam_row('T-4', Bag_Tags='A 1, A 2,')]
+    p = tmp_path / 'tab.xlsx'
+    with pd.ExcelWriter(p) as xw:
+        pd.DataFrame(families).to_excel(xw, sheet_name='Families', index=False)
+        pd.DataFrame({'Code': ['T-1', 'T-2', 'T-3', 'T-4']}).to_excel(xw, sheet_name='Kids', index=False)
+    fam, _ = L.load_families(p)
+    assert list(fam['bag_tags']) == ['12, 13, 14', '', '21', 'A 1, A 2']
+
+
+@pytest.mark.parametrize('text, tags', [('', []), ('12', ['12']), ('12, 13;14', ['12', '13', '14']),
+                                        ('E-4-1, E-4-2', ['E-4-1', 'E-4-2']), (' , ', [])])
+def test_tag_list(text, tags):
+    assert L.tag_list(text) == tags

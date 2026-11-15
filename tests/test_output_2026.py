@@ -7,7 +7,11 @@ from openpyxl import load_workbook
 import config_2026 as cfg
 import output_2026 as o
 import routing
-from conftest import osrm_down
+from conftest import osrm_down, tiles_down
+import staticmap
+from io import BytesIO
+from PIL import Image
+import route_image
 
 CHURCH = 'Church, San Mateo'
 
@@ -65,7 +69,7 @@ def fake():
         'street': ['1 A St', '2 B St', '', '4 D St'], 'unit': ['2', '', '', ''],
         'city': ['Belmont', 'San Carlos', 'Hayward', 'Belmont'], 'zip': ['94002', '94070', '', '94002'],
         'is_pickup': [False, False, True, False], 'notes': ['dog', '', 'pickup note', ''],
-        'num_kids': [2, 3, 1, 2]})
+        'num_kids': [2, 3, 1, 2], 'bag_tags': ['12, 13', '', '30', '']})
     routes = pd.DataFrame({'driver_id': ['D-1', 'D-1'], 'stop': [1, 2], 'code': ['T-2', 'T-1'],
                            'bags': [3, 2], 'arrive_min': [8, 15], 'time_source': ['osrm', 'osrm']})
     drivers = pd.DataFrame({'driver_id': ['D-1', 'D-2'], 'name': ['Test Driver', 'Idle Driver'],
@@ -192,3 +196,78 @@ def test_estimated_routes_labeled_in_workbook_and_map(tmp_path, fake):
                                             ('', '1 A St, Belmont, CA 94002'), (None, '1 A St, Belmont, CA 94002')])
 def test_full_address_adds_unit_with_hash(unit, expected):
     assert o.full_address({'street': '1 A St', 'unit': unit, 'city': 'Belmont', 'zip': '94002'}) == expected
+
+
+# ---- bag tags ----
+
+def test_bag_tags_in_driver_tab_and_pickups(tmp_path, fake):
+    families, routes, drivers, _ = fake
+    p = tmp_path / 'r.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers))
+    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=2, dtype=str).fillna('')
+    assert list(d1['Bag tags']) == ['', '12, 13']           # T-2 untagged, T-1 tagged
+    assert list(pd.read_excel(p, sheet_name='Pickups', dtype=str)['Bag tags']) == ['30']
+
+
+def test_bag_tag_check(fake):
+    families, routes, _, _ = fake
+    assert o.bag_tag_check(families, routes) == ([], ['T-2'])
+    families = families.assign(bag_tags=['12', '1, 2, 3', '', ''])   # T-1: 2 bags, 1 tag
+    assert o.bag_tag_check(families, routes) == ([('T-1', 2, 1)], [])
+
+
+def test_mismatch_cell_is_shaded(tmp_path, fake):
+    families, routes, drivers, _ = fake
+    p = tmp_path / 'r.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers), flag_codes={'T-1'})
+    ws = load_workbook(p)['D-1']
+    col = o.STOP_COLUMNS.index('Bag tags') + 1
+    assert ws.cell(row=5, column=col).fill.fgColor.rgb.endswith('F4CCCC')   # link row 1, header row 3, T-1 is stop 2 -> row 5
+    assert ws.cell(row=4, column=col).fill.fill_type is None             # T-2 not flagged
+
+
+# ---- route pictures ----
+
+def png_size(data):
+    return Image.open(BytesIO(data)).size
+
+
+def test_route_image_is_png_of_configured_size():
+    line = [[cfg.DEPOT['lat'], cfg.DEPOT['long']], [37.53, -122.29], [cfg.DEPOT['lat'], cfg.DEPOT['long']]]
+    data = route_image.route_image(line, [(37.53, -122.29, '1 T-2')], 'darkpurple')
+    assert Image.open(BytesIO(data)).format == 'PNG' and png_size(data) == cfg.ROUTE_IMAGE_PX
+
+
+def test_route_images_only_for_drivers_with_stops(fake):
+    _, routes, drivers, geocoded = fake
+    labels = []
+    real = route_image.route_image
+
+    def spy(line, stops, color, **kw):
+        labels.append([s[2] for s in stops])
+        return real(line, stops, color, **kw)
+    route_image.route_image, saved = spy, real
+    try:
+        images = o.build_route_images(routes, geocoded, drivers)
+    finally:
+        route_image.route_image = saved
+    assert list(images) == ['D-1'] and labels == [['1 T-2', '2 T-1']]   # stop number + code, no names
+
+
+def test_route_picture_sits_below_stop_list(tmp_path, fake):
+    families, routes, drivers, geocoded = fake
+    images = o.build_route_images(routes, geocoded, drivers)
+    p = tmp_path / 'r.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers), images=images)
+    wb = load_workbook(p)
+    pics = wb['D-1']._images
+    assert len(pics) == 1 and len(wb['D-2']._images) == 0
+    # 1 link row, blank, header on row 3, 2 stops on rows 4-5, blank, picture at row 7 (0-based 6)
+    assert pics[0].anchor._from.row == 6 and pics[0].anchor._from.col == 0
+
+
+def test_main_tiles_down_warns_and_still_writes(tmp_path, fake, monkeypatch, capsys):
+    monkeypatch.setattr(staticmap.StaticMap, 'get', lambda self, url, **kw: tiles_down(url, **kw))
+    test_main_end_to_end(tmp_path, fake)
+    out = capsys.readouterr().out
+    assert 'WARNING: route pictures left out' in out and 'with route picture: 0' in out

@@ -1,8 +1,11 @@
 """Turns the solver's routes into what people use on delivery day.
 
 - Excel workbook: Summary tab (one row per driver, with Google Maps links), one tab per driver
-  (stops in order with names, phones, address, unit, bags, notes), Pickups tab, and a
-  Not routed tab when any delivery family is missing from the routes.
+  (stops in order with names, phones, address, unit, bags, bag tags, notes, then a printable
+  route picture labeled with stop number and code), Pickups tab, and a Not routed tab when any
+  delivery family is missing from the routes.
+- Bag tags check: a family whose number of tags differs from its bags is reported and its
+  Bag tags cell is shaded. Families with no tags yet are only counted.
 - Map (HTML) for checking: one color per driver, numbered stops, the church marked, each route
   drawn along real roads from OSRM. Popups show codes and stop numbers only. Credits OpenStreetMap.
 - If the routes were solved on straight-line estimates, or OSRM can't draw the roads, the workbook
@@ -11,22 +14,26 @@
 Usage: uv run python scripts/output_2026.py [workbook] [geocoded csv] [drivers file] [routes csv] [--allow-estimate]
 """
 import sys
+from io import BytesIO
 from urllib.parse import quote
 
 import folium
 import pandas as pd
-from openpyxl.styles import Font
+from openpyxl.drawing.image import Image as XlImage
+from openpyxl.styles import Font, PatternFill
 
 import config_2026 as cfg
+import route_image
 import routing
 from distance_2026 import ALLOW_ESTIMATE_FLAG, split_flag
 from drivers_2026 import DriverError, load_drivers
-from load_2026 import LoadError, load_families
+from load_2026 import LoadError, load_families, tag_list
 
 COLORS = ['red', 'blue', 'green', 'purple', 'orange', 'darkred', 'cadetblue', 'darkgreen',
           'darkblue', 'pink', 'gray', 'black', 'lightred', 'beige', 'darkpurple', 'lightblue']
 STOP_COLUMNS = ['Stop', 'Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'Street', 'Unit',
-                'City', 'Zip', 'Bags', 'Est. minutes after leaving', 'Notes']
+                'City', 'Zip', 'Bags', 'Bag tags', 'Est. minutes after leaving', 'Notes']
+FLAG_FILL = PatternFill('solid', fgColor='F4CCCC')   # light red: bag tag count differs from bags
 OSRM_NOTE = 'Drive times: OSRM road times (no traffic), plus {service} min at each door.'
 ESTIMATE_NOTE = ('Drive times are ESTIMATED from straight-line distance (OSRM was not used). '
                  'Rerun solve_2026.py without --allow-estimate when OSRM is reachable.')
@@ -67,7 +74,8 @@ def build_tables(families, routes, drivers):
         for _, s in r.iterrows():
             f = fam.loc[s['code']]
             rows.append([s['stop'], s['code'], f['parent1_name'], f['parent2_name'], f['phone1'], f['phone2'],
-                         f['street'], f['unit'], f['city'], f['zip'], s['bags'], s['arrive_min'], f['notes']])
+                         f['street'], f['unit'], f['city'], f['zip'], s['bags'], f['bag_tags'], s['arrive_min'],
+                         f['notes']])
         per_driver[did] = pd.DataFrame(rows, columns=STOP_COLUMNS)
         links = maps_links([church] + [full_address(fam.loc[c]) for c in r['code']] + [church]) if len(r) else []
         links_by_driver[did] = links
@@ -76,8 +84,8 @@ def build_tables(families, routes, drivers):
                         'Capacity (bags)': int(d['capacity_bags']),
                         'Route minutes (est.)': int(r['arrive_min'].max() + cfg.SERVICE_MINUTES) if len(r) else 0})
     pickups = families[families['is_pickup']][['code', 'parent1_name', 'parent2_name', 'phone1', 'phone2',
-                                               'num_kids', 'notes']]
-    pickups.columns = ['Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'Kids', 'Notes']
+                                               'num_kids', 'bag_tags', 'notes']]
+    pickups.columns = ['Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'Kids', 'Bag tags', 'Notes']
     routed = set(routes['code'])
     not_routed = families[~families['is_pickup'] & ~families['code'].isin(routed)][['code', 'num_kids']]
     not_routed.columns = ['Code', 'Kids']
@@ -89,7 +97,23 @@ def times_estimated(routes):
     return 'time_source' not in routes.columns or bool((routes['time_source'] != 'osrm').any())
 
 
-def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driver, note=''):
+def bag_tag_check(families, routes):
+    """Returns (mismatches [(code, bags, tags)], untagged codes) for routed families.
+    No tags yet is not a mismatch: tags get assigned late."""
+    tags = dict(zip(families['code'], families['bag_tags']))
+    mismatches, untagged = [], []
+    for code, bags in zip(routes['code'], routes['bags']):
+        n = len(tag_list(tags.get(code, '')))
+        if n == 0:
+            untagged.append(code)
+        elif n != bags:
+            mismatches.append((code, int(bags), n))
+    return mismatches, untagged
+
+
+def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driver, note='',
+                   images=None, flag_codes=()):
+    images = images or {}
     n_links = max((len(v) for v in links_by_driver.values()), default=0)
     with pd.ExcelWriter(path, engine='openpyxl') as xw:
         summary.to_excel(xw, sheet_name='Summary', index=False)
@@ -109,6 +133,13 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
             for i, url in enumerate(links_by_driver[did]):
                 _link(ws.cell(row=1 + i, column=1), url,
                       'Google Maps route' + (f' part {i + 1} of {len(links_by_driver[did])}' if len(links_by_driver[did]) > 1 else ''))
+            header_row = len(links_by_driver[did]) + 2          # Excel rows count from 1
+            tag_col = STOP_COLUMNS.index('Bag tags') + 1
+            for i, code in enumerate(table['Code']):
+                if code in flag_codes:
+                    ws.cell(row=header_row + 1 + i, column=tag_col).fill = FLAG_FILL
+            if did in images:
+                ws.add_image(XlImage(BytesIO(images[did])), f'A{header_row + len(table) + 2}')
         pickups.to_excel(xw, sheet_name='Pickups', index=False)
         if len(not_routed):
             not_routed.to_excel(xw, sheet_name='Not routed', index=False)
@@ -125,9 +156,40 @@ def _link(cell, url, text):
     cell.font = Font(color='0563C1', underline='single')
 
 
+def driver_stops(routes, geo, did):
+    """[(lat, long, stop, code), ...] in driving order. geo: geocoded indexed by code."""
+    r = routes[routes['driver_id'] == did].sort_values('stop')
+    return [(float(geo.at[c, 'lat']), float(geo.at[c, 'long']), stop, c) for stop, c in zip(r['stop'], r['code'])]
+
+
+def driver_line(stops, allow_estimate=False, path_fn=None):
+    """Road path church -> stops -> church, and whether it fell back to straight lines
+    (only with allow_estimate, when OSRM can't be reached)."""
+    church = (cfg.DEPOT['lat'], cfg.DEPOT['long'])
+    points = [church] + [(lat, lon) for lat, lon, _, _ in stops] + [church]
+    try:
+        return (path_fn or routing.route_path)(points), False
+    except routing.RoutingUnavailable:
+        if not allow_estimate:
+            raise
+        return [list(p) for p in points], True
+
+
+def build_route_images(routes, geocoded, drivers, allow_estimate=False, path_fn=None, tile_get=None):
+    """{driver_id: PNG bytes} for drivers with stops; same colors as the check map."""
+    geo = geocoded.set_index('code')
+    images = {}
+    for k, did in enumerate(drivers['driver_id']):
+        stops = driver_stops(routes, geo, did)
+        if stops:
+            line, _ = driver_line(stops, allow_estimate, path_fn)
+            images[did] = route_image.route_image(line, [(lat, lon, f'{n} {c}') for lat, lon, n, c in stops],
+                                                  COLORS[k % len(COLORS)], tile_get=tile_get)
+    return images
+
+
 def build_map(path, routes, geocoded, drivers, allow_estimate=False, path_fn=None):
     """Writes the check map. Returns True if any route had to be drawn as straight lines."""
-    path_fn = path_fn or routing.route_path
     geo = geocoded.set_index('code')
     straight = False
     # Tile source and credit live in config_2026 (see the note there on why not OSM or CARTO).
@@ -137,22 +199,14 @@ def build_map(path, routes, geocoded, drivers, allow_estimate=False, path_fn=Non
                   icon=folium.Icon(color='black', icon='home')).add_to(m)
     for k, did in enumerate(drivers['driver_id']):
         color = COLORS[k % len(COLORS)]
-        r = routes[routes['driver_id'] == did].sort_values('stop')
-        points = [(cfg.DEPOT['lat'], cfg.DEPOT['long'])]
-        for _, s in r.iterrows():
-            lat, lon = float(geo.at[s['code'], 'lat']), float(geo.at[s['code'], 'long'])
-            points.append((lat, lon))
+        stops = driver_stops(routes, geo, did)
+        for lat, lon, n, code in stops:
             folium.CircleMarker([lat, lon], radius=7, color=color, fill=True, fill_opacity=0.9,
-                                tooltip=f'{did} stop {s["stop"]}: {s["code"]}').add_to(m)
-        points.append(points[0])
-        if not len(r):
+                                tooltip=f'{did} stop {n}: {code}').add_to(m)
+        if not stops:
             continue
-        try:
-            line = path_fn(points)
-        except routing.RoutingUnavailable:
-            if not allow_estimate:
-                raise
-            line, straight = [list(p) for p in points], True
+        line, fell_back = driver_line(stops, allow_estimate, path_fn)
+        straight = straight or fell_back
         folium.PolyLine(line, color=color, weight=3, opacity=0.7, tooltip=did).add_to(m)
     if straight or times_estimated(routes):
         m.get_root().html.add_child(folium.Element(
@@ -183,14 +237,28 @@ def main(argv=None, out_workbook=cfg.OUTPUT_WORKBOOK, out_map=cfg.OUTPUT_MAP):
     summary, per_driver, pickups, not_routed, links = build_tables(families, routes, drivers)
     estimated = times_estimated(routes)
     note = ESTIMATE_NOTE if estimated else OSRM_NOTE.format(service=cfg.SERVICE_MINUTES)
-    write_workbook(out_workbook, summary, per_driver, pickups, not_routed, links, note)
+    mismatches, untagged = bag_tag_check(families, routes)
+    try:
+        images = build_route_images(routes, geocoded, drivers, allow_estimate)
+    except routing.RoutingUnavailable as e:
+        sys.exit(f'STOP: route pictures not drawn: {e}. Try again later, or rerun with {ALLOW_ESTIMATE_FLAG}.')
+    except (RuntimeError, OSError) as e:   # staticmap could not download map tiles
+        images = {}
+        print(f'WARNING: route pictures left out of the driver tabs (map tiles failed: {e})')
+    write_workbook(out_workbook, summary, per_driver, pickups, not_routed, links, note,
+                   images=images, flag_codes={c for c, _, _ in mismatches})
     try:
         straight = build_map(out_map, routes, geocoded, drivers, allow_estimate)
     except routing.RoutingUnavailable as e:
         sys.exit(f'STOP: map not drawn: {e}. Try again later, or rerun with {ALLOW_ESTIMATE_FLAG} '
                  'to draw straight lines. The workbook was written.')
     split = [d for d, l in links.items() if len(l) > 1]
-    print(f'driver tabs: {len(per_driver)}  pickups: {len(pickups)}  not routed: {len(not_routed)}')
+    print(f'driver tabs: {len(per_driver)}  with route picture: {len(images)}  pickups: {len(pickups)}  '
+          f'not routed: {len(not_routed)}')
+    print(f'bag tags: {len(routes) - len(untagged)} of {len(routes)} routed families tagged')
+    if mismatches:
+        print('BAG TAGS DIFFER FROM BAGS (shaded in driver tabs): '
+              + ', '.join(f'{c} ({b} bags, {n} tags)' for c, b, n in mismatches))
     print(f'routes split into more than one Maps link: {", ".join(split) if split else "none"}')
     if estimated:
         print('TIMES ARE ESTIMATED (straight line): labeled in the workbook and on the map')

@@ -3,7 +3,10 @@
 Reads the Families sheet and only the Code column of Kids, so kid details never enter the
 pipeline. Returns one row per family:
     code, parent1_name, parent2_name, phone1, phone2, street, unit, city, zip,
-    is_pickup, notes, num_kids, geocode_query
+    is_pickup, notes, num_kids, geocode_query, bag_tags
+
+Bag_Tags is optional (blank until tags are assigned; the column may be missing). Tags are
+written as a comma or semicolon list ('12, 13, 14') and come back normalized as '12, 13, 14'.
 
 Hard stops (LoadError): missing sheet or header, blank or duplicate family code,
 a Kids code with no family.
@@ -20,6 +23,7 @@ import pandas as pd
 STATE = 'CA'
 FAMILY_HEADERS = ['Code', 'Parent1_Name', 'Parent2_Name', 'Phone1', 'Phone2',
                   'Street', 'Unit', 'City', 'Zip', 'Pickup', 'Notes']
+OPTIONAL_FAMILY_HEADERS = ['Bag_Tags']
 PICKUP_YES = {'yes', 'y', 'x', 'true'}
 PICKUP_NO = {'', 'no', 'n', 'false'}
 ADDRESS_PARTS = ['street', 'city', 'zip']
@@ -57,6 +61,11 @@ def _check_headers(df, required, sheet):
         raise LoadError(f'{sheet} sheet is missing column(s) {missing}; found {list(df.columns)}')
 
 
+def tag_list(text):
+    """'12, 13;14' -> ['12', '13', '14']. Spaces inside a tag are kept."""
+    return [t.strip() for t in re.split(r'[,;]', text or '') if t.strip()]
+
+
 def load_families(path):
     """Returns (families DataFrame, warnings list of (code, issue))."""
     fam = _sheet(path, 'Families')
@@ -65,7 +74,10 @@ def load_families(path):
     _check_headers(kids, ['Code'], 'Kids')
     kids = kids[['Code']]  # nothing else from Kids is kept
 
-    fam = fam[FAMILY_HEADERS].map(_text)
+    for h in OPTIONAL_FAMILY_HEADERS:
+        if h not in fam.columns:
+            fam[h] = ''
+    fam = fam[FAMILY_HEADERS + OPTIONAL_FAMILY_HEADERS].map(_text)
     fam = fam[fam.ne('').any(axis=1)]  # drop fully blank rows
     fam['Code'] = fam['Code'].map(_code)
     fam.columns = [c.lower() for c in fam.columns]
@@ -101,8 +113,9 @@ def load_families(path):
         f'{r.street}, {r.city}, {STATE} {r.zip}'.strip() if r.street else ''
         for r in fam.itertuples()
     ]
+    fam['bag_tags'] = fam['bag_tags'].map(lambda t: ', '.join(tag_list(t)))
     cols = ['code', 'parent1_name', 'parent2_name', 'phone1', 'phone2', 'street', 'unit',
-            'city', 'zip', 'is_pickup', 'notes', 'num_kids', 'geocode_query']
+            'city', 'zip', 'is_pickup', 'notes', 'num_kids', 'geocode_query', 'bag_tags']
     return fam[cols].reset_index(drop=True), warnings
 
 

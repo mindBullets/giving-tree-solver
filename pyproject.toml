@@ -12,6 +12,7 @@ dependencies = [
     "pandas>=3.1.0",
     "python-dotenv>=1.2.4",
     "requests>=2.34.2",
+    "staticmap>=0.5.7",
 ]
 
 [dependency-groups]
