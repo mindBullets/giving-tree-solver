@@ -11,6 +11,9 @@ the route plus a small margin. The workbook then shows it at the printed size, s
 the frame and prints sharper. The picture is 4:3, portrait or landscape following the route's
 long side. Labels, dots and line are scaled with the picture so they print at a fixed size.
 
+Labels: place_labels() puts each label beside its dot if there's room; when stops are bunched it
+moves the label farther out to a free spot and draws a leader line from the dot to the label.
+
 Tiles are downloaded by staticmap; if they can't be, staticmap raises RuntimeError and the
 caller decides what to do. Tests replace the tile download (tile_get) so they stay offline.
 """
@@ -33,6 +36,8 @@ STOP_DOT_PX = 16       # colored dot, inside a white ring
 STOP_RING_PX = 22
 DEPOT_DOT_PX = 20
 LABEL_GAP_PX = 14      # from dot center to label box
+LABEL_STEP_PX = 40     # each ring farther out when the spot beside the dot is taken
+LABEL_RINGS = 4        # beside the dot, then 3 rings farther out
 
 
 def display_size(long_side, landscape):
@@ -95,9 +100,8 @@ def route_image(line, stops, color, tile_get=None):
     def to_px(lat, lon):
         return m._x_to_px(_lon_to_x(lon, zoom)), m._y_to_px(_lat_to_y(lat, zoom))
 
-    _label(draw, *to_px(*depot), 'Church', font, 'black', px)
-    for lat, lon, label in stops:
-        _label(draw, *to_px(lat, lon), label, font, color, px)
+    points = [(to_px(*depot), 'Church', 'black')] + [(to_px(lat, lon), label, color) for lat, lon, label in stops]
+    _draw_labels(draw, points, font, px)
     _credit(draw, cfg.ROUTE_IMAGE_CREDIT, width, height, px)
 
     buf = BytesIO()
@@ -111,18 +115,66 @@ def printed_size(png):
     return display_size(cfg.ROUTE_IMAGE_LONG_PX, landscape=w >= h)
 
 
-def _label(draw, x, y, text, font, outline, px):
-    """White box with bold black text, right of the dot (left of it near the right edge),
-    kept inside the picture top and bottom."""
+def place_labels(anchors, sizes, dots, width, height, gap, step, rings=LABEL_RINGS):
+    """Greedy label placement: each label, in order, takes the first free spot around its anchor,
+    trying beside it first and then rings farther out.
+    anchors: [(x, y)] dot centers; sizes: [(w, h)] label boxes; dots: [(x, y, radius)] to keep clear.
+    A spot is free when it's inside the picture and covers no placed label and no dot.
+    If none is free, the spot covering the least is used.
+    Returns [(box (x0, y0, x1, y1), moved)], moved = placed away from its dot (needs a leader line)."""
+    placed, result = [], []
+    dot_boxes = [(x - r, y - r, x + r, y + r) for x, y, r in dots]
+    for (x, y), (w, h) in zip(anchors, sizes):
+        best = None
+        for ring in range(rings):
+            d = gap + ring * step
+            k = d * 0.7   # diagonals
+            for bx, by in [(x + d, y - h / 2), (x - d - w, y - h / 2), (x - w / 2, y - d - h), (x - w / 2, y + d),
+                           (x + k, y - k - h), (x - k - w, y - k - h), (x + k, y + k), (x - k - w, y + k)]:
+                box = (round(bx), round(by), round(bx) + w, round(by) + h)
+                if box[0] < 0 or box[1] < 0 or box[2] > width or box[3] > height:
+                    continue
+                cost = sum(_overlap(box, o) for o in placed + dot_boxes)
+                if best is None or cost < best[0]:
+                    best = (cost, box, ring > 0)
+                if cost == 0:
+                    break
+            if best and best[0] == 0:
+                break
+        if best is None:   # nothing fits inside the picture: clamp the spot beside the dot
+            bx, by = min(max(x + gap, 0), width - w), min(max(y - h / 2, 0), height - h)
+            best = (0, (round(bx), round(by), round(bx) + w, round(by) + h), False)
+        placed.append(best[1])
+        result.append((best[1], best[2]))
+    return result
+
+
+def _overlap(a, b):
+    """Area two boxes share."""
+    return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+
+
+def _draw_labels(draw, points, font, px):
+    """points: [((x, y), text, outline color)]. White box with bold black text per point,
+    with a leader line when the label had to move away from its dot."""
     width, height = draw.im.size
-    stroke, pad, gap = px(0.6), px(4), px(LABEL_GAP_PX)
-    left, top, right, bottom = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
-    w, h = right - left + 2 * pad, bottom - top + 2 * pad
-    bx = x + gap if x + gap + w < width else x - gap - w
-    by = min(max(y - h // 2, 0), height - h)
-    draw.rectangle([bx, by, bx + w, by + h], fill='white', outline=outline, width=px(3))
-    draw.text((bx + pad - left, by + pad - top), text, fill='black', font=font,
-              stroke_width=stroke, stroke_fill='black')   # stroke thickens the default font for night reading
+    stroke, pad = px(0.6), px(4)
+    texts = []
+    for _, text, _ in points:
+        left, top, right, bottom = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+        texts.append((left, top, right - left + 2 * pad, bottom - top + 2 * pad))
+    dots = [(x, y, px(STOP_RING_PX) / 2) for (x, y), _, _ in points]
+    boxes = place_labels([p[0] for p in points], [(w, h) for _, _, w, h in texts], dots,
+                         width, height, px(LABEL_GAP_PX), px(LABEL_STEP_PX))
+    for ((x, y), _, _), (box, moved) in zip(points, boxes):   # leader lines first, so boxes sit on top
+        if moved:
+            end = (min(max(x, box[0]), box[2]), min(max(y, box[1]), box[3]))   # nearest point on the box
+            draw.line([(x, y), end], fill='white', width=px(6))
+            draw.line([(x, y), end], fill='#222222', width=px(2))
+    for (_, text, outline), (box, _), (left, top, _, _) in zip(points, boxes, texts):
+        draw.rectangle(box, fill='white', outline=outline, width=px(3))
+        draw.text((box[0] + pad - left, box[1] + pad - top), text, fill='black', font=font,
+                  stroke_width=stroke, stroke_fill='black')   # stroke thickens the default font for night reading
 
 
 def _credit(draw, text, width, height, px):

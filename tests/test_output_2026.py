@@ -263,6 +263,31 @@ def test_frame_fills_picture_with_route(points, landscape):
         assert max(rw / room_w, rh / room_h) > 0.99               # and reaches the margin on its long side
 
 
+def boxes_overlap(a, b):
+    return min(a[2], b[2]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[1], b[1])
+
+
+def test_bunched_labels_move_apart_with_leader_lines():
+    anchors = [(300 + 12 * i, 200 + 4 * i) for i in range(5)]   # five stops in one block
+    dots = [(x, y, 11) for x, y in anchors]
+    placed = route_image.place_labels(anchors, [(80, 28)] * 5, dots, 720, 540, gap=14, step=40)
+    boxes = [b for b, _ in placed]
+    assert not any(boxes_overlap(a, b) for i, a in enumerate(boxes) for b in boxes[i + 1:])
+    assert not any(boxes_overlap(b, (x - r, y - r, x + r, y + r)) for b in boxes for x, y, r in dots)
+    assert any(moved for _, moved in placed)
+    assert all(0 <= b[0] and 0 <= b[1] and b[2] <= 720 and b[3] <= 540 for b in boxes)
+
+
+def test_lone_label_sits_beside_its_dot():
+    [(box, moved)] = route_image.place_labels([(300, 200)], [(80, 28)], [(300, 200, 11)], 720, 540, gap=14, step=40)
+    assert not moved and box == (314, 186, 394, 214)   # right of the dot, centered on it
+
+
+def test_label_near_right_edge_goes_left():
+    [(box, moved)] = route_image.place_labels([(700, 200)], [(80, 28)], [(700, 200, 11)], 720, 540, gap=14, step=40)
+    assert not moved and box[2] <= 700
+
+
 def test_route_images_only_for_drivers_with_stops(fake):
     _, routes, drivers, geocoded = fake
     labels = []
