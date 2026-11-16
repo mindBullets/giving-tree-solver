@@ -270,7 +270,7 @@ def boxes_overlap(a, b):
 def test_bunched_labels_move_apart_with_leader_lines():
     anchors = [(300 + 12 * i, 200 + 4 * i) for i in range(5)]   # five stops in one block
     dots = [(x, y, 11) for x, y in anchors]
-    placed = route_image.place_labels(anchors, [(80, 28)] * 5, dots, 720, 540, gap=14, step=40)
+    placed = route_image.place_labels(anchors, [(80, 28)] * 5, dots, 720, 540, gap=14, step=20)
     boxes = [b for b, _ in placed]
     assert not any(boxes_overlap(a, b) for i, a in enumerate(boxes) for b in boxes[i + 1:])
     assert not any(boxes_overlap(b, (x - r, y - r, x + r, y + r)) for b in boxes for x, y, r in dots)
@@ -278,11 +278,40 @@ def test_bunched_labels_move_apart_with_leader_lines():
     assert all(0 <= b[0] and 0 <= b[1] and b[2] <= 720 and b[3] <= 540 for b in boxes)
 
 
+def leaders(anchors, placed):
+    return [((x, y), route_image._nearest((x, y), box)) for (x, y), (box, moved) in zip(anchors, placed) if moved]
+
+
+def test_crowded_labels_go_in_an_edge_column_without_crossing_leaders():
+    # a cluster at different heights and distances, like a route with stops a few doors apart
+    anchors = [(560, 300), (572, 306), (566, 316), (580, 298), (556, 312), (588, 318)]
+    dots = [(x, y, 11) for x, y in anchors]
+    placed = route_image.place_labels(anchors, [(80, 28)] * 6, dots, 720, 540, gap=14, step=20)
+    column = [box for box, moved in placed if moved]
+    assert len(column) >= 3
+    assert len({b[0] for b in column}) == 1 and (column[0][0] < 20 or column[0][2] > 700)   # one column at an edge
+    lines = leaders(anchors, placed)
+    assert not any(route_image._crosses(*a, *b) for i, a in enumerate(lines) for b in lines[i + 1:])
+    boxes = [b for b, _ in placed]
+    assert not any(boxes_overlap(a, b) for i, a in enumerate(boxes) for b in boxes[i + 1:])
+
+
+def test_uncross_swaps_crossing_leaders():
+    # dot A is higher but far from the column, dot B lower and right next to it:
+    # top-to-bottom order would cross, so the slots swap
+    dots = [(100, 100), (690, 140)]
+    slots = [(700, 90, 780, 118), (700, 124, 780, 152)]
+    order = route_image.uncross(dots, slots)
+    a = (dots[0], route_image._nearest(dots[0], slots[order[0]]))
+    b = (dots[1], route_image._nearest(dots[1], slots[order[1]]))
+    assert not route_image._crosses(*a, *b)
+
+
 def test_labels_avoid_the_route_line():
     # route runs right along the row of the dot, so the spot beside it (right) is taken by the line
     line = route_image.sample_line([(300, 200), (700, 200)], 3)
     [(box, moved)] = route_image.place_labels([(300, 200)], [(80, 28)], [(300, 200, 11)], 720, 540,
-                                              gap=14, step=40, line=line, line_pad=5)
+                                              gap=14, step=20, line=line, line_pad=5)
     assert box[2] < 300 or box[1] > 205 or box[3] < 195   # left of the dot, or above/below the line
     assert not moved                                       # a free spot was still beside the dot
 
@@ -292,7 +321,7 @@ def test_label_moves_out_when_line_surrounds_dot():
     line = route_image.sample_line([(270, 170), (330, 170), (330, 230), (270, 230), (270, 170),
                                     (270, 200), (330, 200)], 3)   # loop smaller than a label
     [(box, moved)] = route_image.place_labels([(300, 200)], [(80, 28)], [(300, 200, 11)], 720, 540,
-                                              gap=14, step=40, line=line, line_pad=5)
+                                              gap=14, step=20, line=line, line_pad=5)
     xs, ys = line
     assert not ((xs >= box[0]) & (xs <= box[2]) & (ys >= box[1]) & (ys <= box[3])).any()
     assert moved
@@ -302,17 +331,17 @@ def test_label_avoids_blocked_box():
     # dot just above the map credit in the bottom-right corner
     credit = (400, 520, 720, 540)
     [(box, _)] = route_image.place_labels([(600, 510)], [(80, 28)], [(600, 510, 11)], 720, 540,
-                                          gap=14, step=40, blocked=[credit])
+                                          gap=14, step=20, blocked=[credit])
     assert box[3] <= credit[1] or box[2] <= credit[0]
 
 
 def test_lone_label_sits_beside_its_dot():
-    [(box, moved)] = route_image.place_labels([(300, 200)], [(80, 28)], [(300, 200, 11)], 720, 540, gap=14, step=40)
+    [(box, moved)] = route_image.place_labels([(300, 200)], [(80, 28)], [(300, 200, 11)], 720, 540, gap=14, step=20)
     assert not moved and box == (314, 186, 394, 214)   # right of the dot, centered on it
 
 
 def test_label_near_right_edge_goes_left():
-    [(box, moved)] = route_image.place_labels([(700, 200)], [(80, 28)], [(700, 200, 11)], 720, 540, gap=14, step=40)
+    [(box, moved)] = route_image.place_labels([(700, 200)], [(80, 28)], [(700, 200, 11)], 720, 540, gap=14, step=20)
     assert not moved and box[2] <= 700
 
 

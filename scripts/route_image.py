@@ -11,10 +11,10 @@ the route plus a small margin. The workbook then shows it at the printed size, s
 the frame and prints sharper. The picture is 4:3, portrait or landscape following the route's
 long side. Labels, dots and line are scaled with the picture so they print at a fixed size.
 
-Labels: place_labels() puts each label beside its dot if there's room; when stops are bunched or
-the route is in the way it moves the label farther out to a free spot and draws a leader line from
-the dot to the label. Labels never cover each other or a dot, and cover the route only when no
-spot within reach is clear of it.
+Labels (boundary labeling, like small states listed beside a map of the East Coast):
+place_labels() keeps a label beside its dot when that spot is clear of other labels, dots, the
+route and the credit. Otherwise, a stop with another stop close by (a cluster) gets its label in a
+column; a stop on its own moves its label a short way out with a leader line. The column sits at the left or right edge, stacked top to bottom, each with a straight leader line to its dot. Leader lines are uncrossed by swapping column slots.
 
 Tiles are downloaded by staticmap; if they can't be, staticmap raises RuntimeError and the
 caller decides what to do. Tests replace the tile download (tile_get) so they stay offline.
@@ -40,8 +40,10 @@ STOP_DOT_PX = 16       # colored dot, inside a white ring
 STOP_RING_PX = 22
 DEPOT_DOT_PX = 20
 LABEL_GAP_PX = 14      # from dot center to label box
-LABEL_STEP_PX = 40     # each ring farther out when the spot beside the dot is taken
-LABEL_RINGS = 6        # beside the dot, then 5 rings farther out
+LABEL_STEP_PX = 20     # column positions tried this far apart, up and down from the dots' middle
+CLUSTER_PX = 40        # stops closer than this count as a cluster (their labels go in the column)
+SHORT_MOVES = 3        # rings tried farther out when only the route is in the way
+COLUMN_GAP_PX = 6      # between stacked column labels, and from the picture edge
 LINE_SAMPLE_PX = 3     # route line is checked every this many printed pixels
 
 
@@ -135,45 +137,119 @@ def sample_line(points, every):
     return (np.concatenate(xs), np.concatenate(ys)) if xs else (np.array([]), np.array([]))
 
 
-def place_labels(anchors, sizes, dots, width, height, gap, step, rings=LABEL_RINGS, line=None, line_pad=0,
-                 blocked=()):
-    """Greedy label placement: each label, in order, takes the first free spot around its anchor,
-    trying beside it first and then rings farther out.
-    anchors: [(x, y)] dot centers; sizes: [(w, h)] label boxes; dots: [(x, y, radius)] to keep clear;
+def place_labels(anchors, sizes, dots, width, height, gap, step, line=None, line_pad=0, blocked=(),
+                 col_gap=COLUMN_GAP_PX, cluster_px=CLUSTER_PX):
+    """anchors: [(x, y)] dot centers; sizes: [(w, h)] label boxes; dots: [(x, y, radius)] to keep clear;
     line: (xs, ys) route samples from sample_line, kept clear by line_pad pixels;
     blocked: [(x0, y0, x1, y1)] other boxes to keep clear (the map credit).
-    A spot is free when it's inside the picture and covers no placed label, no dot and no route.
-    If none is free, the best spot is the one covering the least label/dot area, then the least
-    route: labels may cover the route as a last resort, never each other.
-    Returns [(box (x0, y0, x1, y1), moved)], moved = placed away from its dot (needs a leader line)."""
-    placed, result = [], []
+    1. Beside the dot: each label, in order, tries 8 spots around its dot (right first) and keeps
+       the first that is inside the picture and covers no label, dot, route or blocked box.
+    2. No clear spot and another stop within cluster_px: the label goes to the column (step 4).
+    3. No clear spot, stop on its own: the same 8 directions a little farther out (SHORT_MOVES
+       rings, 2 * step apart), else the beside spot covering the least.
+    4. Column: cluster labels go in a column at the left or right edge, all the same
+       width, stacked top to bottom. The side and height covering the least (labels/dots first,
+       then route, then total leader length) win.
+    Returns [(box (x0, y0, x1, y1), moved)], moved = away from its dot (needs a leader line)."""
     xs, ys = line if line is not None else (np.array([]), np.array([]))
-    dot_boxes = [(x - r, y - r, x + r, y + r) for x, y, r in dots] + list(blocked)
-    for (x, y), (w, h) in zip(anchors, sizes):
-        best = None
-        for ring in range(rings):
-            d = gap + ring * step
-            k = d * 0.7   # diagonals
-            for bx, by in [(x + d, y - h / 2), (x - d - w, y - h / 2), (x - w / 2, y - d - h), (x - w / 2, y + d),
-                           (x + k, y - k - h), (x - k - w, y - k - h), (x + k, y + k), (x - k - w, y + k)]:
-                box = (round(bx), round(by), round(bx) + w, round(by) + h)
-                if box[0] < 0 or box[1] < 0 or box[2] > width or box[3] > height:
-                    continue
-                hits = int(((xs >= box[0] - line_pad) & (xs <= box[2] + line_pad)
-                            & (ys >= box[1] - line_pad) & (ys <= box[3] + line_pad)).sum())
-                cost = (sum(_overlap(box, o) for o in placed + dot_boxes), hits)
-                if best is None or cost < best[0]:
-                    best = (cost, box, ring > 0)
-                if cost == (0, 0):
-                    break
-            if best and best[0] == (0, 0):
-                break
-        if best is None:   # nothing fits inside the picture: clamp the spot beside the dot
+    keep_clear = [(x - r, y - r, x + r, y + r) for x, y, r in dots] + list(blocked)
+
+    def cost(box, placed):
+        hits = int(((xs >= box[0] - line_pad) & (xs <= box[2] + line_pad)
+                    & (ys >= box[1] - line_pad) & (ys <= box[3] + line_pad)).sum())
+        return sum(_overlap(box, o) for o in placed + keep_clear), hits
+
+    def spots(x, y, w, h, d):
+        k = d * 0.7   # diagonals
+        for bx, by in [(x + d, y - h / 2), (x - d - w, y - h / 2), (x - w / 2, y - d - h), (x - w / 2, y + d),
+                       (x + k, y - k - h), (x - k - w, y - k - h), (x + k, y + k), (x - k - w, y + k)]:
+            box = (round(bx), round(by), round(bx) + w, round(by) + h)
+            if box[0] >= 0 and box[1] >= 0 and box[2] <= width and box[3] <= height:
+                yield box, cost(box, placed)
+
+    result, placed, crowded = [None] * len(anchors), [], []
+    for i, ((x, y), (w, h)) in enumerate(zip(anchors, sizes)):
+        beside = sorted(spots(x, y, w, h, gap), key=lambda s: s[1])   # stable: keeps right-first order on ties
+        if beside and beside[0][1] == (0, 0):
+            result[i] = (beside[0][0], False)
+            placed.append(beside[0][0])
+            continue
+        if any(np.hypot(x - ax, y - ay) < cluster_px for j, (ax, ay) in enumerate(anchors) if j != i):
+            crowded.append(i)                 # part of a cluster: column
+            continue
+        if not beside:                        # can't fit inside the picture: clamp beside the dot
             bx, by = min(max(x + gap, 0), width - w), min(max(y - h / 2, 0), height - h)
-            best = ((0, 0), (round(bx), round(by), round(bx) + w, round(by) + h), False)
-        placed.append(best[1])
-        result.append((best[1], best[2]))
+            beside = [((round(bx), round(by), round(bx) + w, round(by) + h), None)]
+        choice = (beside[0][0], False)        # on its own: try a little farther out
+        for ring in range(1, SHORT_MOVES + 1):
+            free = [box for box, c in spots(x, y, w, h, gap + ring * 2 * step) if c == (0, 0)]
+            if free:
+                choice = (free[0], True)
+                break
+        result[i] = choice
+        placed.append(choice[0])
+    if not crowded:
+        return result
+
+    col_w = max(sizes[i][0] for i in crowded)
+    slot_h = max(sizes[i][1] for i in crowded)
+    col_h = len(crowded) * slot_h + (len(crowded) - 1) * col_gap
+    middle = sum(anchors[i][1] for i in crowded) / len(crowded)
+    best = None
+    for x0 in (col_gap, width - col_gap - col_w):                  # left edge, right edge
+        for shift in sorted(range(-height, height + 1, step), key=abs):
+            top = round(middle - col_h / 2 + shift)
+            if top < 0 or top + col_h > height:
+                continue
+            slots = [(x0, top + j * (slot_h + col_gap), x0 + col_w, top + j * (slot_h + col_gap) + slot_h)
+                     for j in range(len(crowded))]
+            order = uncross([anchors[i] for i in crowded], slots)
+            costs = [cost(slots[j], placed) for j in order]
+            leader = sum(np.hypot(*np.subtract(anchors[i], _nearest(anchors[i], slots[j])))
+                         for i, j in zip(crowded, order))
+            total = (sum(c[0] for c in costs), sum(c[1] for c in costs), leader)
+            if best is None or total < best[0]:
+                best = (total, slots, order)
+    if best is None:   # column taller than the picture: fall back to beside the dot, clamped inside
+        for i in crowded:
+            (x, y), (w, h) = anchors[i], sizes[i]
+            bx, by = min(max(x + gap, 0), width - w), min(max(y - h / 2, 0), height - h)
+            result[i] = ((round(bx), round(by), round(bx) + w, round(by) + h), False)
+        return result
+    _, slots, order = best
+    for i, j in zip(crowded, order):
+        result[i] = (slots[j], True)
     return result
+
+
+def uncross(dots, slots):
+    """Assigns column slots to dots so no two leader lines cross. Starts in top-to-bottom order,
+    then swaps any crossing pair; each swap makes the lines shorter in total, so it always ends.
+    Returns slot index per dot."""
+    order = sorted(range(len(dots)), key=lambda i: dots[i][1])
+    order = [order.index(i) for i in range(len(dots))]   # dot i -> its rank top to bottom
+    for _ in range(len(dots) ** 3 + 1):
+        swapped = False
+        for a in range(len(dots)):
+            for b in range(a + 1, len(dots)):
+                if _crosses(dots[a], _nearest(dots[a], slots[order[a]]), dots[b], _nearest(dots[b], slots[order[b]])):
+                    order[a], order[b] = order[b], order[a]
+                    swapped = True
+        if not swapped:
+            break
+    return order
+
+
+def _nearest(point, box):
+    """Nearest point on a box to a point: where the leader line meets the label."""
+    return min(max(point[0], box[0]), box[2]), min(max(point[1], box[1]), box[3])
+
+
+def _crosses(p1, p2, q1, q2):
+    """True if segment p1-p2 crosses segment q1-q2 (touching at an end doesn't count)."""
+    def side(a, b, c):
+        return np.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+    return (side(p1, p2, q1) * side(p1, p2, q2) < 0) and (side(q1, q2, p1) * side(q1, q2, p2) < 0)
 
 
 def _overlap(a, b):
@@ -193,10 +269,11 @@ def _draw_labels(draw, points, font, px, line=None, line_pad=0, blocked=()):
     dots = [(x, y, px(STOP_RING_PX) / 2) for (x, y), _, _ in points]
     boxes = place_labels([p[0] for p in points], [(w, h) for _, _, w, h in texts], dots,
                          width, height, px(LABEL_GAP_PX), px(LABEL_STEP_PX), line=line, line_pad=line_pad,
-                         blocked=blocked)
+                         blocked=blocked, col_gap=px(COLUMN_GAP_PX),
+                         cluster_px=px(CLUSTER_PX))
     for ((x, y), _, _), (box, moved) in zip(points, boxes):   # leader lines first, so boxes sit on top
         if moved:
-            end = (min(max(x, box[0]), box[2]), min(max(y, box[1]), box[3]))   # nearest point on the box
+            end = _nearest((x, y), box)
             draw.line([(x, y), end], fill='white', width=px(6))
             draw.line([(x, y), end], fill='#222222', width=px(2))
     for (_, text, outline), (box, _), (left, top, _, _) in zip(points, boxes, texts):
