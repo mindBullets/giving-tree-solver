@@ -86,5 +86,7 @@ def test_web_page_shows_a_finished_season(tmp_path, monkeypatch):
     assert not at.exception
     assert at.selectbox[0].value == 'data/Giving Tree 2026 tabular.xlsx'
     assert at.selectbox[1].value == 'data/cars-2026.csv'
-    assert len(at.dataframe[0].value) == 12                               # one row per route
+    table = at.dataframe[0].value
+    assert len(table) == 12                                               # one row per route
+    assert table['Google Maps'].str.startswith('https://www.google.com/maps/dir/').all()   # clickable links
     assert any('Every delivery family has a location' in s.value for s in at.success)

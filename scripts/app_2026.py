@@ -21,6 +21,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 # data/ paths in config are relative to solver/. Tests point this at a folder of fake data instead.
@@ -52,11 +53,24 @@ def modified(path):
 
 
 def summary_table(packets):
-    """Summary tab of the packets workbook, without link columns and the note row."""
+    """Summary tab of the packets workbook without the note row. The Google Maps columns hold the
+    link addresses (the workbook cells show 'Open route' and keep the address as a hyperlink)."""
     s = pd.read_excel(packets, sheet_name='Summary')
+    links = [c for c in s.columns if str(c).startswith('Google Maps')]
+    ws = load_workbook(packets, read_only=False)['Summary']
+    for c in links:
+        col = list(s.columns).index(c) + 1
+        s[c] = [(ws.cell(row=r + 2, column=col).hyperlink.target if ws.cell(row=r + 2, column=col).hyperlink else '')
+                for r in range(len(s))]
     s = s[pd.to_numeric(s['Stops'], errors='coerce').notna()]
-    s = s[[c for c in s.columns if not str(c).startswith('Google Maps')]]
+    s = s[['Route'] + links + [c for c in s.columns if c != 'Route' and c not in links]]   # links next to the route
     return s.astype(object).where(s.notna(), '')     # blank Driver/Phone (written in on the night), not 'None'
+
+
+def link_columns(table):
+    """Shows Google Maps columns as clickable 'Open route' links (open in a new tab)."""
+    return {c: st.column_config.LinkColumn(c, display_text='Open route')
+            for c in table.columns if str(c).startswith('Google Maps')}
 
 
 st.set_page_config(page_title='Giving Tree Routes', page_icon='🎁', layout='wide')
@@ -107,7 +121,8 @@ with make_tab:
     if Path(paths.packets).exists():
         st.subheader('Routes')
         st.caption(f'Last made {modified(paths.packets)}')
-        st.dataframe(summary_table(paths.packets), hide_index=True, use_container_width=True)
+        table = summary_table(paths.packets)
+        st.dataframe(table, hide_index=True, use_container_width=True, column_config=link_columns(table))
         st.download_button('Download packets (Excel)', Path(paths.packets).read_bytes(),
                            file_name=Path(paths.packets).name, type='primary')
         if Path(paths.map).exists():
@@ -121,15 +136,22 @@ with pictures_tab:
         st.info('No route pictures yet. Make routes first.')
     else:
         st.caption(f'Made {modified(pictures[0])}. Same pictures as in the printed packets.')
-        heading = {}
+        heading, maps = {}, {}
         if Path(paths.packets).exists():
             s = summary_table(paths.packets)
-            heading = {str(r['Route']): f'{int(r["Stops"])} stops · {int(r["Bags"])} bags · '
-                                        f'about {int(r["Route minutes (est.)"])} min' for _, r in s.iterrows()}
+            link_cols = [c for c in s.columns if str(c).startswith('Google Maps')]
+            for _, r in s.iterrows():
+                heading[str(r['Route'])] = (f'{int(r["Stops"])} stops · {int(r["Bags"])} bags · '
+                                            f'about {int(r["Route minutes (est.)"])} min')
+                maps[str(r['Route'])] = [r[c] for c in link_cols if r[c]]
         cols = st.columns(3)
         for i, png in enumerate(pictures):
             with cols[i % 3]:
                 st.markdown(f'**Route {png.stem}**  \n{heading.get(png.stem, "")}')
+                links = maps.get(png.stem, [])
+                if links:
+                    st.markdown(' · '.join(f'[Open in Google Maps{f" (part {k})" if len(links) > 1 else ""}]({url})'
+                                           for k, url in enumerate(links, start=1)))
                 st.image(str(png), use_container_width=True)
 
 # ---- Address problems ----
