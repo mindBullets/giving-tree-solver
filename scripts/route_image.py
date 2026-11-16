@@ -11,13 +11,17 @@ the route plus a small margin. The workbook then shows it at the printed size, s
 the frame and prints sharper. The picture is 4:3, portrait or landscape following the route's
 long side. Labels, dots and line are scaled with the picture so they print at a fixed size.
 
-Labels: place_labels() puts each label beside its dot if there's room; when stops are bunched it
-moves the label farther out to a free spot and draws a leader line from the dot to the label.
+Labels: place_labels() puts each label beside its dot if there's room; when stops are bunched or
+the route is in the way it moves the label farther out to a free spot and draws a leader line from
+the dot to the label. Labels never cover each other or a dot, and cover the route only when no
+spot within reach is clear of it.
 
 Tiles are downloaded by staticmap; if they can't be, staticmap raises RuntimeError and the
 caller decides what to do. Tests replace the tile download (tile_get) so they stay offline.
 """
 from io import BytesIO
+
+import numpy as np
 
 from PIL import Image, ImageDraw, ImageFont
 from staticmap import CircleMarker, Line, StaticMap
@@ -37,7 +41,8 @@ STOP_RING_PX = 22
 DEPOT_DOT_PX = 20
 LABEL_GAP_PX = 14      # from dot center to label box
 LABEL_STEP_PX = 40     # each ring farther out when the spot beside the dot is taken
-LABEL_RINGS = 4        # beside the dot, then 3 rings farther out
+LABEL_RINGS = 6        # beside the dot, then 5 rings farther out
+LINE_SAMPLE_PX = 3     # route line is checked every this many printed pixels
 
 
 def display_size(long_side, landscape):
@@ -101,7 +106,8 @@ def route_image(line, stops, color, tile_get=None):
         return m._x_to_px(_lon_to_x(lon, zoom)), m._y_to_px(_lat_to_y(lat, zoom))
 
     points = [(to_px(*depot), 'Church', 'black')] + [(to_px(lat, lon), label, color) for lat, lon, label in stops]
-    _draw_labels(draw, points, font, px)
+    route_px = sample_line([to_px(lat, lon) for lat, lon in line], px(LINE_SAMPLE_PX))
+    _draw_labels(draw, points, font, px, route_px, px(LINE_PX))
     _credit(draw, cfg.ROUTE_IMAGE_CREDIT, width, height, px)
 
     buf = BytesIO()
@@ -115,14 +121,31 @@ def printed_size(png):
     return display_size(cfg.ROUTE_IMAGE_LONG_PX, landscape=w >= h)
 
 
-def place_labels(anchors, sizes, dots, width, height, gap, step, rings=LABEL_RINGS):
+def sample_line(points, every):
+    """Points along a polyline about `every` pixels apart, as numpy arrays (xs, ys)."""
+    xs, ys = [], []
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        n = max(1, int(np.hypot(x1 - x0, y1 - y0) // every))
+        t = np.arange(n) / n
+        xs.append(x0 + (x1 - x0) * t)
+        ys.append(y0 + (y1 - y0) * t)
+    if points:
+        xs.append(np.array([points[-1][0]], float))
+        ys.append(np.array([points[-1][1]], float))
+    return (np.concatenate(xs), np.concatenate(ys)) if xs else (np.array([]), np.array([]))
+
+
+def place_labels(anchors, sizes, dots, width, height, gap, step, rings=LABEL_RINGS, line=None, line_pad=0):
     """Greedy label placement: each label, in order, takes the first free spot around its anchor,
     trying beside it first and then rings farther out.
-    anchors: [(x, y)] dot centers; sizes: [(w, h)] label boxes; dots: [(x, y, radius)] to keep clear.
-    A spot is free when it's inside the picture and covers no placed label and no dot.
-    If none is free, the spot covering the least is used.
+    anchors: [(x, y)] dot centers; sizes: [(w, h)] label boxes; dots: [(x, y, radius)] to keep clear;
+    line: (xs, ys) route samples from sample_line, kept clear by line_pad pixels.
+    A spot is free when it's inside the picture and covers no placed label, no dot and no route.
+    If none is free, the best spot is the one covering the least label/dot area, then the least
+    route: labels may cover the route as a last resort, never each other.
     Returns [(box (x0, y0, x1, y1), moved)], moved = placed away from its dot (needs a leader line)."""
     placed, result = [], []
+    xs, ys = line if line is not None else (np.array([]), np.array([]))
     dot_boxes = [(x - r, y - r, x + r, y + r) for x, y, r in dots]
     for (x, y), (w, h) in zip(anchors, sizes):
         best = None
@@ -134,16 +157,18 @@ def place_labels(anchors, sizes, dots, width, height, gap, step, rings=LABEL_RIN
                 box = (round(bx), round(by), round(bx) + w, round(by) + h)
                 if box[0] < 0 or box[1] < 0 or box[2] > width or box[3] > height:
                     continue
-                cost = sum(_overlap(box, o) for o in placed + dot_boxes)
+                hits = int(((xs >= box[0] - line_pad) & (xs <= box[2] + line_pad)
+                            & (ys >= box[1] - line_pad) & (ys <= box[3] + line_pad)).sum())
+                cost = (sum(_overlap(box, o) for o in placed + dot_boxes), hits)
                 if best is None or cost < best[0]:
                     best = (cost, box, ring > 0)
-                if cost == 0:
+                if cost == (0, 0):
                     break
-            if best and best[0] == 0:
+            if best and best[0] == (0, 0):
                 break
         if best is None:   # nothing fits inside the picture: clamp the spot beside the dot
             bx, by = min(max(x + gap, 0), width - w), min(max(y - h / 2, 0), height - h)
-            best = (0, (round(bx), round(by), round(bx) + w, round(by) + h), False)
+            best = ((0, 0), (round(bx), round(by), round(bx) + w, round(by) + h), False)
         placed.append(best[1])
         result.append((best[1], best[2]))
     return result
@@ -154,7 +179,7 @@ def _overlap(a, b):
     return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
 
 
-def _draw_labels(draw, points, font, px):
+def _draw_labels(draw, points, font, px, line=None, line_pad=0):
     """points: [((x, y), text, outline color)]. White box with bold black text per point,
     with a leader line when the label had to move away from its dot."""
     width, height = draw.im.size
@@ -165,7 +190,7 @@ def _draw_labels(draw, points, font, px):
         texts.append((left, top, right - left + 2 * pad, bottom - top + 2 * pad))
     dots = [(x, y, px(STOP_RING_PX) / 2) for (x, y), _, _ in points]
     boxes = place_labels([p[0] for p in points], [(w, h) for _, _, w, h in texts], dots,
-                         width, height, px(LABEL_GAP_PX), px(LABEL_STEP_PX))
+                         width, height, px(LABEL_GAP_PX), px(LABEL_STEP_PX), line=line, line_pad=line_pad)
     for ((x, y), _, _), (box, moved) in zip(points, boxes):   # leader lines first, so boxes sit on top
         if moved:
             end = (min(max(x, box[0]), box[2]), min(max(y, box[1]), box[3]))   # nearest point on the box

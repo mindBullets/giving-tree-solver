@@ -278,6 +278,26 @@ def test_bunched_labels_move_apart_with_leader_lines():
     assert all(0 <= b[0] and 0 <= b[1] and b[2] <= 720 and b[3] <= 540 for b in boxes)
 
 
+def test_labels_avoid_the_route_line():
+    # route runs right along the row of the dot, so the spot beside it (right) is taken by the line
+    line = route_image.sample_line([(300, 200), (700, 200)], 3)
+    [(box, moved)] = route_image.place_labels([(300, 200)], [(80, 28)], [(300, 200, 11)], 720, 540,
+                                              gap=14, step=40, line=line, line_pad=5)
+    assert box[2] < 300 or box[1] > 205 or box[3] < 195   # left of the dot, or above/below the line
+    assert not moved                                       # a free spot was still beside the dot
+
+
+def test_label_moves_out_when_line_surrounds_dot():
+    # route loops around the dot and crosses through it: no room beside the dot
+    line = route_image.sample_line([(270, 170), (330, 170), (330, 230), (270, 230), (270, 170),
+                                    (270, 200), (330, 200)], 3)   # loop smaller than a label
+    [(box, moved)] = route_image.place_labels([(300, 200)], [(80, 28)], [(300, 200, 11)], 720, 540,
+                                              gap=14, step=40, line=line, line_pad=5)
+    xs, ys = line
+    assert not ((xs >= box[0]) & (xs <= box[2]) & (ys >= box[1]) & (ys <= box[3])).any()
+    assert moved
+
+
 def test_lone_label_sits_beside_its_dot():
     [(box, moved)] = route_image.place_labels([(300, 200)], [(80, 28)], [(300, 200, 11)], 720, 540, gap=14, step=40)
     assert not moved and box == (314, 186, 394, 214)   # right of the dot, centered on it
