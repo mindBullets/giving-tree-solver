@@ -1,7 +1,7 @@
 """Builds delivery routes with OR-Tools (capacitated vehicle routing).
 
 - The church is the depot: every route starts and ends there.
-- Each confirmed driver is one vehicle with a capacity in bags (boxes x BAGS_PER_BOX).
+- Each confirmed driver is one vehicle with a capacity in bags.
 - Each family needs num_kids x BAGS_PER_KID bags.
 - Every driver should get at least MIN_STOPS_PER_DRIVER stops (soft; lowered automatically
   when there are more drivers than the stops allow).

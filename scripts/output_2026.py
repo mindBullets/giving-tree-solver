@@ -1,7 +1,7 @@
 """Turns the solver's routes into what people use on delivery day.
 
 - Excel workbook: Summary tab (one row per route, with Google Maps links), one tab per route
-  (heading: route id, stops, bags, boxes the car must hold, and Driver/Phone lines to write in on
+  (heading: route id, stops, bags, and Driver/Phone lines to write in on
   the night; then stops in order with names, phones, address, unit, bags, bag tags, notes, then a printable
   route picture labeled with stop number and code), Pickups tab, and a Not routed tab when any
   delivery family is missing from the routes.
@@ -14,7 +14,6 @@
 
 Usage: uv run python scripts/output_2026.py [workbook] [geocoded csv] [drivers file] [routes csv] [--allow-estimate]
 """
-import math
 import sys
 from io import BytesIO
 from urllib.parse import quote
@@ -86,8 +85,7 @@ def build_tables(families, routes, drivers):
         # list; Driver/Phone are blank to write in unless the list names someone.
         summary.append({'Route': did, 'Driver': d.get('name', ''), 'Phone': d.get('phone', ''),
                         'Vehicle': d.get('vehicle', ''), 'Stops': len(r), 'Bags': int(r['bags'].sum()),
-                        'Car must hold (boxes)': boxes_needed(int(r['bags'].sum())),
-                        'Planned car (boxes)': d['capacity_bags'] / cfg.BAGS_PER_BOX,
+                        'Car holds (bags)': int(d['capacity_bags']),
                         'Route minutes (est.)': int(r['arrive_min'].max() + cfg.SERVICE_MINUTES) if len(r) else 0})
     pickups = families[families['is_pickup']][['code', 'parent1_name', 'parent2_name', 'phone1', 'phone2',
                                                'num_kids', 'bag_tags', 'notes']]
@@ -98,16 +96,10 @@ def build_tables(families, routes, drivers):
     return pd.DataFrame(summary), per_driver, pickups, not_routed, links_by_driver
 
 
-def boxes_needed(bags):
-    """Smallest whole number of boxes that holds this many bags."""
-    return math.ceil(bags / cfg.BAGS_PER_BOX)
-
-
 def route_heading(row):
     """Two lines at the top of a route tab, for matching a driver to the route on the night."""
     minutes = f'  |  about {row["Route minutes (est.)"]} min' if row['Stops'] else ''
-    return [f'Route {row["Route"]}  |  {row["Stops"]} stops, {row["Bags"]} bags  |  '
-            f'car must hold {row["Car must hold (boxes)"]} boxes{minutes}',
+    return [f'Route {row["Route"]}  |  {row["Stops"]} stops  |  {row["Bags"]} bags{minutes}',
             f'Driver: {row["Driver"] or "_" * 24}     Phone: {row["Phone"] or "_" * 16}']
 
 

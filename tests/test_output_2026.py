@@ -112,16 +112,11 @@ def test_route_tab_heading_for_matching_a_driver_on_the_night(tmp_path, fake):
     p = tmp_path / 'r.xlsx'
     o.write_workbook(p, *o.build_tables(families, routes, drivers))
     ws = load_workbook(p)['D-1']
-    assert ws['A1'].value.startswith('Route D-1  |  2 stops, 5 bags  |  car must hold 2 boxes')
+    assert ws['A1'].value.startswith('Route D-1  |  2 stops  |  5 bags  |  about')
     assert ws['A2'].value.startswith('Driver: ____') and 'Phone: ____' in ws['A2'].value
-    assert load_workbook(p)['D-2']['A1'].value == 'Route D-2  |  0 stops, 0 bags  |  car must hold 0 boxes'
+    assert load_workbook(p)['D-2']['A1'].value == 'Route D-2  |  0 stops  |  0 bags'
     summary = pd.read_excel(p, sheet_name='Summary')
-    assert list(summary.columns[:2]) == ['Route', 'Driver'] and summary.loc[0, 'Car must hold (boxes)'] == 2
-
-
-@pytest.mark.parametrize('bags, boxes', [(0, 0), (1, 1), (4, 1), (5, 2), (8, 2), (9, 3)])
-def test_boxes_needed(bags, boxes):
-    assert o.boxes_needed(bags) == boxes
+    assert list(summary.columns[:2]) == ['Route', 'Driver'] and 'Car holds (bags)' in summary.columns
 
 
 def test_no_not_routed_tab_when_all_routed(tmp_path, fake):
@@ -158,7 +153,7 @@ def test_main_end_to_end(tmp_path, fake):
     geocoded.to_csv(geo, index=False)
     routes.to_csv(rt, index=False)
     pd.DataFrame({'driver_id': ['D-1', 'D-2'], 'name': ['Test Driver', 'Idle Driver'], 'phone': ['', ''],
-                  'vehicle': ['SUV', 'sedan'], 'capacity_boxes': [4, 2], 'confirmed': ['yes', 'yes']}).to_csv(drv, index=False)
+                  'vehicle': ['SUV', 'sedan'], 'capacity_bags': [20, 10], 'confirmed': ['yes', 'yes']}).to_csv(drv, index=False)
     out_wb, out_map = tmp_path / 'out.xlsx', tmp_path / 'out.html'
     o.main([str(wb), str(geo), str(drv), str(rt)], out_workbook=out_wb, out_map=out_map)
     assert out_wb.exists() and out_map.exists()

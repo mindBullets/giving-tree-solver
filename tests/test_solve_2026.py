@@ -20,20 +20,20 @@ def test_fake_driver_fixture():
     assert 'D-09' not in ids                      # not confirmed
     assert len(ids) == 14
     d13 = drivers.set_index('driver_id').loc['D-13']
-    assert d13['capacity_boxes'] == cfg.STANDARD_CAPACITY_BOXES
-    assert d13['capacity_bags'] == cfg.STANDARD_CAPACITY_BOXES * cfg.BAGS_PER_BOX
-    assert ('D-13', f'blank capacity; using standard {cfg.STANDARD_CAPACITY_BOXES} boxes') in warnings
+    assert d13['capacity_bags'] == cfg.STANDARD_CAPACITY_BAGS
+    assert ('D-13', f'blank capacity; using standard {cfg.STANDARD_CAPACITY_BAGS} bags') in warnings
 
 
 def write_drivers(tmp_path, rows):
     p = tmp_path / 'drivers.csv'
-    pd.DataFrame(rows, columns=['driver_id', 'name', 'phone', 'vehicle', 'capacity_boxes', 'confirmed']).to_csv(p, index=False)
+    pd.DataFrame(rows, columns=['driver_id', 'name', 'phone', 'vehicle', 'capacity_bags', 'confirmed']).to_csv(p, index=False)
     return p
 
 
 @pytest.mark.parametrize('rows, message', [
     ([('D-1', 'a', '', 'suv', '4', 'yes'), ('D-1', 'b', '', 'suv', '4', 'yes')], 'duplicate driver ids'),
-    ([('D-1', 'a', '', 'suv', 'big', 'yes')], 'not a positive number'),
+    ([('D-1', 'a', '', 'suv', 'big', 'yes')], 'not a positive whole number'),
+    ([('D-1', 'a', '', 'suv', '12.5', 'yes')], 'not a positive whole number'),
     ([('D-1', 'a', '', 'suv', '4', 'no')], 'no confirmed drivers'),
 ])
 def test_driver_errors(tmp_path, rows, message):
@@ -43,7 +43,7 @@ def test_driver_errors(tmp_path, rows, message):
 
 def test_driver_xlsx_and_messy_headers(tmp_path):
     p = tmp_path / 'd.xlsx'
-    pd.DataFrame({'Driver ID': ['D-1'], 'Capacity Boxes': [4], 'Confirmed ': ['Yes']}).to_excel(p, index=False)
+    pd.DataFrame({'Driver ID': ['D-1'], 'Capacity Bags': [16], 'Confirmed ': ['Yes']}).to_excel(p, index=False)
     drivers, _ = dr.load_drivers(p)
     assert drivers.at[0, 'capacity_bags'] == 16
 

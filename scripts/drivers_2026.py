@@ -1,7 +1,7 @@
 """Loads the driver list (CSV or .xlsx) and keeps confirmed drivers with a capacity in bags.
 
-Columns: driver_id, name, phone, vehicle, capacity_boxes, confirmed (header case and spaces ignored).
-Blank capacity -> STANDARD_CAPACITY_BOXES. Only confirmed = yes/y/x/true drivers are kept.
+Columns: driver_id, name, phone, vehicle, capacity_bags, confirmed (header case and spaces ignored).
+Blank capacity -> STANDARD_CAPACITY_BAGS. Only confirmed = yes/y/x/true drivers are kept.
 """
 import re
 from pathlib import Path
@@ -10,7 +10,7 @@ import pandas as pd
 
 import config_2026 as cfg
 
-REQUIRED = ['driver_id', 'capacity_boxes', 'confirmed']
+REQUIRED = ['driver_id', 'capacity_bags', 'confirmed']
 YES = {'yes', 'y', 'x', 'true', '1'}
 
 
@@ -37,14 +37,13 @@ def load_drivers(path):
 
     warnings = []
     df = df[df['confirmed'].str.lower().isin(YES)].copy()
-    boxes = pd.to_numeric(df['capacity_boxes'].replace('', None), errors='coerce')
-    for d in df.loc[df['capacity_boxes'] == '', 'driver_id']:
-        warnings.append((d, f'blank capacity; using standard {cfg.STANDARD_CAPACITY_BOXES} boxes'))
-    bad = df.loc[(df['capacity_boxes'] != '') & (boxes.isna() | (boxes <= 0)), 'driver_id'].tolist()
+    bags = pd.to_numeric(df['capacity_bags'].replace('', None), errors='coerce')
+    for d in df.loc[df['capacity_bags'] == '', 'driver_id']:
+        warnings.append((d, f'blank capacity; using standard {cfg.STANDARD_CAPACITY_BAGS} bags'))
+    bad = df.loc[(df['capacity_bags'] != '') & (bags.isna() | (bags <= 0) | (bags % 1 != 0)), 'driver_id'].tolist()
     if bad:
-        raise DriverError(f'capacity_boxes is not a positive number for: {bad}')
-    df['capacity_boxes'] = boxes.fillna(cfg.STANDARD_CAPACITY_BOXES)
-    df['capacity_bags'] = (df['capacity_boxes'] * cfg.BAGS_PER_BOX).round().astype(int)
+        raise DriverError(f'capacity_bags is not a positive whole number for: {bad}')
+    df['capacity_bags'] = bags.fillna(cfg.STANDARD_CAPACITY_BAGS).astype(int)
     if df.empty:
         raise DriverError('no confirmed drivers')
     return df.reset_index(drop=True), warnings

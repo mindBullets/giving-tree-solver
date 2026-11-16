@@ -40,10 +40,10 @@ MATRIX_OUTPUT = 'data/distance-matrix-2026.csv'
 DEPOT_LABEL = 'DEPOT'
 
 # Drivers and capacity.
-DRIVERS_INPUT = 'data/drivers-2026.csv'   # CSV or .xlsx; columns driver_id, name, phone, vehicle, capacity_boxes, confirmed
-STANDARD_CAPACITY_BOXES = 2   # used when a driver's capacity is blank
+DRIVERS_INPUT = 'data/drivers-2026.csv'   # CSV or .xlsx; columns driver_id, name, phone, vehicle, capacity_bags, confirmed
+STANDARD_CAPACITY_BAGS = 20   # used when a car's capacity is blank. Practical cap: more bags and the
+                              # driver can't find the right one at the door, even if more would fit
 BAGS_PER_KID = 1
-BAGS_PER_BOX = 4
 
 # Solver.
 MIN_STOPS_PER_DRIVER = 4      # lowered automatically when there are too many drivers for the stops
