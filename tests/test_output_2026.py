@@ -12,6 +12,7 @@ import staticmap
 from io import BytesIO
 from PIL import Image
 import route_image
+from staticmap.staticmap import _lat_to_y, _lon_to_x
 
 CHURCH = 'Church, San Mateo'
 
@@ -232,10 +233,34 @@ def png_size(data):
     return Image.open(BytesIO(data)).size
 
 
-def test_route_image_is_png_of_configured_size():
-    line = [[cfg.DEPOT['lat'], cfg.DEPOT['long']], [37.53, -122.29], [cfg.DEPOT['lat'], cfg.DEPOT['long']]]
-    data = route_image.route_image(line, [(37.53, -122.29, '1 T-2')], 'darkpurple')
-    assert Image.open(BytesIO(data)).format == 'PNG' and png_size(data) == cfg.ROUTE_IMAGE_PX
+def test_route_image_is_png_printed_at_4_by_3():
+    line = [[cfg.DEPOT['lat'], cfg.DEPOT['long']], [37.54, -122.25], [cfg.DEPOT['lat'], cfg.DEPOT['long']]]
+    data = route_image.route_image(line, [(37.54, -122.25, '1 T-2')], 'darkpurple')
+    w, h = png_size(data)
+    assert Image.open(BytesIO(data)).format == 'PNG'
+    assert route_image.printed_size(data) == (720, 540)        # this route is wider than tall
+    assert abs(w / h - 4 / 3) < 0.01 and 720 <= w <= 720 * cfg.ROUTE_IMAGE_MAX_SCALE
+
+
+def route_extent_px(points, zoom):
+    lons, lats = [p[1] for p in points], [p[0] for p in points]
+    return ((_lon_to_x(max(lons), zoom) - _lon_to_x(min(lons), zoom)) * 256,
+            (_lat_to_y(min(lats), zoom) - _lat_to_y(max(lats), zoom)) * 256)
+
+
+@pytest.mark.parametrize('points, landscape', [
+    ([(37.558, -122.323), (37.630, -122.410)], False),   # tall: San Mateo up to San Bruno
+    ([(37.558, -122.323), (37.570, -122.250)], True),    # wide
+    ([(37.558, -122.323), (37.5582, -122.3225)], True),  # tiny: hits the top zoom
+])
+def test_frame_fills_picture_with_route(points, landscape):
+    zoom, _, (w, h), scale, shown = route_image.frame(points)
+    assert (shown[0] > shown[1]) == landscape and abs(w / h - shown[0] / shown[1]) < 0.01
+    rw, rh = route_extent_px(points, zoom)
+    room_w, room_h = (shown[0] - 2 * cfg.ROUTE_IMAGE_MARGIN_PX) * scale, (shown[1] - 2 * cfg.ROUTE_IMAGE_MARGIN_PX) * scale
+    assert rw <= room_w + 1 and rh <= room_h + 1                  # whole route fits inside the margin
+    if zoom < route_image.MAX_ZOOM:
+        assert max(rw / room_w, rh / room_h) > 0.99               # and reaches the margin on its long side
 
 
 def test_route_images_only_for_drivers_with_stops(fake):
@@ -264,6 +289,8 @@ def test_route_picture_sits_below_stop_list(tmp_path, fake):
     assert len(pics) == 1 and len(wb['D-2']._images) == 0
     # 1 link row, blank, header on row 3, 2 stops on rows 4-5, blank, picture at row 7 (0-based 6)
     assert pics[0].anchor._from.row == 6 and pics[0].anchor._from.col == 0
+    ext = pics[0].anchor.ext   # shown size in EMU (9525 per pixel); reloading resets .width to picture pixels
+    assert (ext.width // 9525, ext.height // 9525) == route_image.printed_size(images['D-1'])
 
 
 def test_main_tiles_down_warns_and_still_writes(tmp_path, fake, monkeypatch, capsys):

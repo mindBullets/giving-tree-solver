@@ -139,7 +139,9 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 if code in flag_codes:
                     ws.cell(row=header_row + 1 + i, column=tag_col).fill = FLAG_FILL
             if did in images:
-                ws.add_image(XlImage(BytesIO(images[did])), f'A{header_row + len(table) + 2}')
+                pic = XlImage(BytesIO(images[did]))
+                pic.width, pic.height = route_image.printed_size(images[did])   # sharper picture, printed size
+                ws.add_image(pic, f'A{header_row + len(table) + 2}')
         pickups.to_excel(xw, sheet_name='Pickups', index=False)
         if len(not_routed):
             not_routed.to_excel(xw, sheet_name='Not routed', index=False)

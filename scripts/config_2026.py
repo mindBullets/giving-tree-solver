@@ -61,9 +61,14 @@ TARGET_ROUTE_MINUTES = 45     # routes longer than this are penalized (soft), wh
 # Map background tiles. OSM's own servers block pages opened from disk and CARTO now watermarks
 # keyless use, so default to Esri World Street Map. Geocoding still credits OpenStreetMap.
 MAP_TILES_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
-# Route overview image in each driver tab (printed). 720 px is about 7.5 in wide at 96 dpi,
-# so it fits a portrait page. Tiles are the same Esri street map as the check map.
-ROUTE_IMAGE_PX = (720, 540)
+# Route overview image in each driver tab (printed). 4:3, portrait or landscape following the
+# route's long side; the long side prints at 720 px (about 7.5 in at 96 dpi). The picture itself is
+# made up to MAX_SCALE times bigger so the route fills the frame and prints sharp.
+# Tiles are the same Esri street map as the check map.
+ROUTE_IMAGE_LONG_PX = 720
+ROUTE_IMAGE_MARGIN_PX = 30     # space between the route's outer edge and the picture edge
+ROUTE_IMAGE_MAX_SCALE = 2
+ROUTE_IMAGE_LABEL_PX = 22      # stop label text height, sized for reading at night
 ROUTE_IMAGE_CREDIT = 'Tiles (c) Esri | Map data (c) OpenStreetMap contributors'
 MAP_TILES_ATTRIBUTION = ('Tiles &copy; Esri | Geocoding &copy; '
                          '<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors')
