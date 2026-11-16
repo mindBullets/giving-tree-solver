@@ -89,3 +89,13 @@ def test_too_many_points_raises_before_calling(monkeypatch):
 def test_one_point_is_a_bug_not_a_request():
     with pytest.raises(ValueError):
         routing.travel_matrix([A], get=Recorder(TABLE))
+
+
+def test_snap_to_road_sends_long_lat_and_returns_lat_long():
+    urls = []
+
+    def get(url, timeout):
+        urls.append(url)
+        return {'code': 'Ok', 'waypoints': [{'location': [-122.3, 37.56]}]}
+    assert routing.snap_to_road((37.5, -122.2), get=get) == (37.56, -122.3)
+    assert '/nearest/v1/driving/-122.200000,37.500000' in urls[0]

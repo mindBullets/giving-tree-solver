@@ -24,6 +24,9 @@ def points_in(url):
 
 def fake_osrm(url, timeout):
     pts = points_in(url)
+    if '/nearest/' in url:   # pretend the road is 0.001 deg north of the point
+        lat, lon = pts[0]
+        return {'code': 'Ok', 'waypoints': [{'location': [lon, lat + 0.001]}]}
     if '/table/' in url:
         return {'code': 'Ok', 'durations': [[haversine_miles(*a, *b) / 25 * 3600 for b in pts] for a in pts]}
     line = []

@@ -104,6 +104,18 @@ def travel_matrix(points, get=None, cache_path=None):
     return _ask(url, keep, get, cache_path)
 
 
+def snap_to_road(point, get=None, cache_path=None):
+    """Nearest point on a drivable road to (lat, long), as (lat, long).
+    Used to place fake demo stops on real streets; no address is looked up."""
+    lat, lon = point
+    url = f'{cfg.OSRM_URL}/nearest/v1/{cfg.OSRM_PROFILE}/{float(lon):.6f},{float(lat):.6f}?number=1'
+
+    def keep(data):
+        lon, lat = data['waypoints'][0]['location']
+        return [lat, lon]
+    return tuple(_ask(url, keep, get, cache_path))
+
+
 def route_path(points, get=None, cache_path=None):
     """Road shape through points in the given order, as [[lat, long], ...] for drawing."""
     url = (f'{cfg.OSRM_URL}/route/v1/{cfg.OSRM_PROFILE}/{_coords(points)}'

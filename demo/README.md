@@ -1,0 +1,110 @@
+# Giving Tree route solver: portfolio demo package
+
+**For:** the Claude session working on the aftline.com portfolio (and Jumar).
+**What this is:** everything needed to turn the Giving Tree route solver into a case study on aftline.com. All data here is **fake**; real family data never leaves the solver's `data/` folder.
+
+Start with "Rules" and then "Plan" (at the bottom).
+
+---
+
+## Rules (read first)
+
+1. **Fake data only.** Use only files in `demo/`. Never read, copy or screenshot anything in `solver/data/`; it holds real families (names, phones, addresses, kids). The only real-season numbers safe to quote are counts (see "Real-season numbers").
+2. **Credit the map sources** wherever a map or route picture appears: "Tiles © Esri | Map data © OpenStreetMap contributors". The pictures already carry it; keep it visible if you crop.
+3. **Don't invent features.** If a page says the tool does something, it should be in this file or in `solver/CLAUDE.md` ("Decided" list).
+4. Jumar is a UX designer; the build was AI-assisted (Claude wrote code and tests, Jumar made the design and data decisions). Say it that way, without overstating either side.
+
+---
+
+## What the tool does (one paragraph)
+
+Giving Tree is a volunteer-run parish Christmas program: families apply, parishioners buy gifts, and 10 to 14 volunteer drivers deliver them in mid-December. Routes used to be built by hand in MapQuest. The solver takes the family spreadsheet and a list of cars, finds each family on the map, gets real drive times between every pair of stops, and splits the stops into balanced routes that all start and end at the church. It prints a packet per route: stop list, a Google Maps link for turn-by-turn on the driver's phone, and a printed route picture readable in a dark car. Routes are made ahead of time; on delivery night the coordinator hands each driver a route and writes their name on it.
+
+## Pipeline (for a diagram)
+
+1. **Load:** spreadsheet → one row per family. Kid names, ages, sizes and wishes are dropped at load (data minimization); only a kid count is kept.
+2. **Geocode:** address → latitude/longitude with OpenStreetMap's Nominatim. Problems are flagged for a human; fixes are typed in by hand and kept on reruns.
+3. **Drive times:** OSRM (open-source routing on OpenStreetMap roads) gives drive time between every pair of stops. Only coordinates are sent, never names.
+4. **Solve:** Google OR-Tools vehicle routing: every route starts and ends at the church, every car gets a route, at most 20 bags per car, at least 4 stops per route, and a soft 45-minute target that spreads long trips out.
+5. **Output:** Excel packet (Summary + a tab per route + Pickups), a check map, Google Maps links, and the route pictures.
+
+## Design decisions worth telling (the case-study story)
+
+Each one has a "why"; that's the UX story.
+
+| Decision | Why |
+|---|---|
+| OpenStreetMap + OSRM, not Google | Google's terms limit storing coordinates to 30 days and require Google maps for display; OSRM is free, open and can be self-hosted. Turn-by-turn still uses a Google Maps *link*, which is free. |
+| No silent fallback | If the routing server is down the run stops with a clear message instead of quietly using straight-line guesses. Estimates only with an explicit flag, and then they're labeled. |
+| Straight lines → real roads | First version used straight-line distance; two routes came out ~62 min while others were ~45. With road times every route landed at 45–51 min. |
+| Printed packet + phone | Drivers navigate with the Maps link but check the paper at the door. |
+| Route picture: fill the frame | Map tiles zoom in steps that double the scale, so the route used half the picture. The tool picks the zoom itself and sizes the picture to the route; portrait or landscape follows the route's shape. |
+| Labels readable at night | 22 px bold labels; labels never cover each other, a stop or the route. |
+| Clusters: labels in an edge column | When stops are a few doors apart, labels are listed in a column at the side (like small East Coast states on a US map) with leader lines that never cross (crossing pairs are swapped until none cross). |
+| Routes made ahead, assigned on the night | Drivers are known only roughly in advance. Packets say "Route R-03", how many bags, and have blank Driver/Phone lines to fill in. |
+| Bags, not boxes | Capacity started as "boxes" (a mental model); it became bags, capped at 20 per car because more and drivers can't find the right bag at the door, not because more won't fit. |
+| Bag tags as a check | Each family's bag tag numbers are listed in the packet; a count that doesn't match the number of bags is shaded. |
+| Privacy by design | Real data stays on one laptop; output shared in chat or commits shows codes and counts only; demo uses fake people on placeholder addresses. |
+
+## Real-season numbers (counts only; ask Jumar before publishing)
+
+- 65 families, 64 deliveries, 1 pickup, 147 kids (2026 season).
+- All 64 placed on the map (63 automatically, 1 by hand).
+- 11 routes of 45–51 minutes with road times (straight-line version: two outliers ~62 min).
+
+## Files
+
+| File | What it is | Use it for |
+|---|---|---|
+| `output/demo-map.html` | Interactive check map: 12 routes in colors, following real roads | Embed (iframe) or screenshot. Self-contained HTML; loads Leaflet and tiles from the web. |
+| `output/pictures/R-01.png` … | Printed route pictures (one per route), up to 2x print resolution | Hero image, gallery, "what drivers hold" |
+| `output/demo-routes.xlsx` | The printed packet (Summary, a tab per route, Pickups) | Screenshot a route tab; offer as a download |
+| `output/demo-families.xlsx` | Fake input spreadsheet (Families + Kids) | "Input" side of an input → output graphic |
+| `output/demo-cars.csv`, `demo-routes.csv`, `demo-geocoded.csv` | Intermediate files | Usually not needed |
+| `iterations/1-…png` to `5-…png` | The route picture's design iterations, made-up stops | Before/after or step-through of the label design |
+
+Iterations, in order:
+1. First picture: route uses only part of the frame, small labels.
+2. Fills the frame, bigger bold labels.
+3. Bunched labels pushed apart with leader lines (but still covering the route).
+4. Labels avoid covering the route (leader lines start to cross).
+5. Cluster labels listed in an edge column, leader lines never cross.
+
+Demo run: 60 fake families (57 deliveries, 3 pickups), 12 cars, all routed, routes 45–61 min (demo stops are spread wider than the real ones).
+
+To regenerate (needs internet; same result each time):
+```bash
+cd D:/Dev/giving-tree/solver
+uv run python demo/make_demo.py
+```
+
+---
+
+## Plan: bringing it into aftline.com
+
+**Goal:** a case study page (for example `aftline.com/work/giving-tree`) that shows a UX designer solving a real operations problem with code, from mental model to printed artifact.
+
+**Hosting:** everything here is static (images, one HTML map, one xlsx), so it goes in the portfolio's static folder on Vercel (Next.js: `public/giving-tree/`). No server, no cost, no real data.
+
+### Steps
+1. **Check the portfolio stack** (framework, how case studies are structured, existing components) and match it.
+2. **Copy assets** into `public/giving-tree/`: `output/pictures/*.png`, `output/demo-map.html`, `iterations/*.png`, and optionally `output/demo-routes.xlsx` as a download.
+3. **Page outline** (adapt to the existing case-study template):
+   1. Hero: one route picture + one-line summary ("Turning a hand-built MapQuest process into routes that print, balance and read in the dark").
+   2. Context: the program, the night, volunteers; old process and its pain.
+   3. Users: coordinator (makes routes ahead, assigns on the night) and drivers (phone + paper, dark car, finding the right bag).
+   4. Pipeline diagram: the 5 steps above.
+   5. Key decisions: pick 4–6 rows from the table above; each as problem → choice → why.
+   6. Iterations: the 5 route-picture iterations as a step-through or before/after slider. (Jumar has a `design-decision-walkthrough` skill for animated before → after walkthroughs; consider it here.)
+   7. Interactive map: embed `demo-map.html` in an iframe, labeled "demo data".
+   8. Results: real-season counts (after Jumar confirms) and the 45–51 min balance.
+   9. Privacy and AI-assisted process: how the work was split and how family data was protected.
+   10. What's next: a coordinator web page (local), self-hosted routing, the parish web app.
+4. **Label everything "demo data"** near the map and pictures.
+5. **Check:** phone width (the map iframe needs a fixed height), image alt text, the map credit visible, no file from `solver/data/` anywhere.
+
+### Open questions for Jumar
+- Page URL and where it sits in the portfolio nav.
+- Whether to publish the real-season counts.
+- Whether to offer the sample packet as a download.
+- Tone: process-heavy case study or short project card linking to a longer write-up.
