@@ -73,7 +73,7 @@ def link_columns(table):
             for c in table.columns if str(c).startswith('Google Maps')}
 
 
-st.set_page_config(page_title='Giving Tree Routes', page_icon='🎁', layout='wide')
+st.set_page_config(page_title='Giving Tree Routes', page_icon='🎄', layout='wide')
 st.title('Giving Tree Routes')
 paths = Paths()
 make_tab, pictures_tab, problems_tab = st.tabs(['Make routes', 'Route pictures', 'Address problems'])
