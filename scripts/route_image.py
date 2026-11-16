@@ -107,8 +107,8 @@ def route_image(line, stops, color, tile_get=None):
 
     points = [(to_px(*depot), 'Church', 'black')] + [(to_px(lat, lon), label, color) for lat, lon, label in stops]
     route_px = sample_line([to_px(lat, lon) for lat, lon in line], px(LINE_SAMPLE_PX))
-    _draw_labels(draw, points, font, px, route_px, px(LINE_PX))
-    _credit(draw, cfg.ROUTE_IMAGE_CREDIT, width, height, px)
+    credit_box = _credit(draw, cfg.ROUTE_IMAGE_CREDIT, width, height, px)   # drawn first so labels can avoid it
+    _draw_labels(draw, points, font, px, route_px, px(LINE_PX), blocked=[credit_box])
 
     buf = BytesIO()
     img.save(buf, 'PNG')
@@ -135,18 +135,20 @@ def sample_line(points, every):
     return (np.concatenate(xs), np.concatenate(ys)) if xs else (np.array([]), np.array([]))
 
 
-def place_labels(anchors, sizes, dots, width, height, gap, step, rings=LABEL_RINGS, line=None, line_pad=0):
+def place_labels(anchors, sizes, dots, width, height, gap, step, rings=LABEL_RINGS, line=None, line_pad=0,
+                 blocked=()):
     """Greedy label placement: each label, in order, takes the first free spot around its anchor,
     trying beside it first and then rings farther out.
     anchors: [(x, y)] dot centers; sizes: [(w, h)] label boxes; dots: [(x, y, radius)] to keep clear;
-    line: (xs, ys) route samples from sample_line, kept clear by line_pad pixels.
+    line: (xs, ys) route samples from sample_line, kept clear by line_pad pixels;
+    blocked: [(x0, y0, x1, y1)] other boxes to keep clear (the map credit).
     A spot is free when it's inside the picture and covers no placed label, no dot and no route.
     If none is free, the best spot is the one covering the least label/dot area, then the least
     route: labels may cover the route as a last resort, never each other.
     Returns [(box (x0, y0, x1, y1), moved)], moved = placed away from its dot (needs a leader line)."""
     placed, result = [], []
     xs, ys = line if line is not None else (np.array([]), np.array([]))
-    dot_boxes = [(x - r, y - r, x + r, y + r) for x, y, r in dots]
+    dot_boxes = [(x - r, y - r, x + r, y + r) for x, y, r in dots] + list(blocked)
     for (x, y), (w, h) in zip(anchors, sizes):
         best = None
         for ring in range(rings):
@@ -179,7 +181,7 @@ def _overlap(a, b):
     return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
 
 
-def _draw_labels(draw, points, font, px, line=None, line_pad=0):
+def _draw_labels(draw, points, font, px, line=None, line_pad=0, blocked=()):
     """points: [((x, y), text, outline color)]. White box with bold black text per point,
     with a leader line when the label had to move away from its dot."""
     width, height = draw.im.size
@@ -190,7 +192,8 @@ def _draw_labels(draw, points, font, px, line=None, line_pad=0):
         texts.append((left, top, right - left + 2 * pad, bottom - top + 2 * pad))
     dots = [(x, y, px(STOP_RING_PX) / 2) for (x, y), _, _ in points]
     boxes = place_labels([p[0] for p in points], [(w, h) for _, _, w, h in texts], dots,
-                         width, height, px(LABEL_GAP_PX), px(LABEL_STEP_PX), line=line, line_pad=line_pad)
+                         width, height, px(LABEL_GAP_PX), px(LABEL_STEP_PX), line=line, line_pad=line_pad,
+                         blocked=blocked)
     for ((x, y), _, _), (box, moved) in zip(points, boxes):   # leader lines first, so boxes sit on top
         if moved:
             end = (min(max(x, box[0]), box[2]), min(max(y, box[1]), box[3]))   # nearest point on the box
@@ -203,8 +206,10 @@ def _draw_labels(draw, points, font, px, line=None, line_pad=0):
 
 
 def _credit(draw, text, width, height, px):
+    """Map credit, bottom right. Returns its box."""
     font = ImageFont.load_default(size=px(11))
     left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
     x, y = width - (right - left) - px(6), height - (bottom - top) - px(6)
     draw.rectangle([x - px(3), y - px(3), width, height], fill='white')
     draw.text((x - left, y - top), text, fill='#333333', font=font)
+    return (x - px(3), y - px(3), width, height)

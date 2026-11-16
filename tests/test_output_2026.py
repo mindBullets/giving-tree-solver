@@ -298,6 +298,14 @@ def test_label_moves_out_when_line_surrounds_dot():
     assert moved
 
 
+def test_label_avoids_blocked_box():
+    # dot just above the map credit in the bottom-right corner
+    credit = (400, 520, 720, 540)
+    [(box, _)] = route_image.place_labels([(600, 510)], [(80, 28)], [(600, 510, 11)], 720, 540,
+                                          gap=14, step=40, blocked=[credit])
+    assert box[3] <= credit[1] or box[2] <= credit[0]
+
+
 def test_lone_label_sits_beside_its_dot():
     [(box, moved)] = route_image.place_labels([(300, 200)], [(80, 28)], [(300, 200, 11)], 720, 540, gap=14, step=40)
     assert not moved and box == (314, 186, 394, 214)   # right of the dot, centered on it
