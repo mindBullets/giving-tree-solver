@@ -80,9 +80,63 @@ uv run python demo/make_demo.py
 
 ---
 
+## How we worked together (the main story)
+
+The portfolio piece is about **how Jumar works with AI**, not only what was built. Show that Jumar drove: set the rules, made the calls, caught what the AI missed, and changed direction when the AI's recommendation didn't fit reality. Quotes below are Jumar's own words from the sessions (typos lightly fixed); none contain family data.
+
+### The working agreement (set by Jumar, in `solver/CLAUDE.md`)
+- Started as a **tutoring** project (Jumar writing the code, Claude teaching with spaced repetition in `REVIEW.md`). On 2026-11-13, facing the deadline, Jumar **switched it to AI-assisted implementation**: "you write the code, I own the design."
+- **Options before choices:** for anything involving a choice (data shape, defaults, what gets flagged, libraries) Claude must give options with a recommendation and wait for Jumar's call.
+- **Plan before edits:** Claude says what it will change and waits for agreement.
+- **Learning debt ledger:** every code change is logged in `SKIPPED_SKILLS.md` with the skill Jumar skipped and the commit hash, so it can be learned after delivery. (Good artifact to show: it turns "the AI did it" into a to-learn list.)
+- **Privacy rules:** Claude never opens real data; Jumar runs real-data commands and pastes back codes and counts only; one narrow, logged exception for fixing geocoding.
+- **Communication rules:** concise replies; name concepts in a few words so Jumar can look them up; point out when the work uses something from Jumar's college classes (UNIX, Java, databases).
+
+### Skills and tooling Jumar set up
+- A personal `CLAUDE.md` and project memory (progress doc, time log from hooks, per-session log rows).
+- `design-decision-walkthrough` skill: animated before -> after walkthroughs for portfolio case studies.
+- A progress tracker doc (Claude Docs) updated as tasks finish; a session time log (`D:/Dev/giving-tree/time-log.csv`).
+- Spaced-repetition review file (`REVIEW.md`), paused during the sprint and kept as a record.
+
+### Jumar correcting or redirecting the AI (evidence of driving)
+| Moment | What happened | What it shows |
+|---|---|---|
+| Straight lines | Jumar sent a map screenshot: "the routes don't look right because they are all haversine distance and not actual routes." Led to real road routing (OSRM). | Caught a quality problem by looking at the output, not the code |
+| Google vs. OSRM, deadline | "I can relax the monday deadline i just need something that isn't a hacky solution and also something when done I can inspect, learn from, and rebuild myself." | Traded speed for a build they can own |
+| Unit numbers | "those should have the unit numbers. did you include those in the google maps links" (it hadn't) | Checked the AI's work against the real use (a driver at an apartment) |
+| Driver feedback | "drivers also appreciated that they know the bag tags ... and that they have a map overview of their route" -> bag tags column + printed route picture | Brought real user feedback into the build |
+| Route picture framing | "fill the screenshot with the entire route ... it is more helpful if drivers can see the route bigger" | Visual design critique on the output |
+| Orientation | Claude proposed always-landscape; Jumar: "4:3 but follow the long side so orientation can be portrait or landscape" | Overrode the AI's recommendation |
+| Night readability | "the labels could be bigger they're quite small. I want them easy to read because this will be at night." | Designed for the real context of use |
+| Labels, rounds 1-4 | Jumar reviewed each version: labels overlapping -> "move the labels away and then draw lines"; then "still not enough because the labels cover the route"; then a label cut off by the map credit; then "lines cross over other lines" | Iterated by inspection, four rounds; each round is in `iterations/` |
+| The East Coast idea | "can you do something like how a map of the east coast lists out small states on the side top to bottom then the lines go to each target without overlapping" | The design solution (boundary labeling) came from Jumar; Claude implemented it |
+| Routes vs. drivers | "Assigning drivers is done the night of though so it's gonna be a manual thing." Reframed the output: route IDs and write-in lines instead of driver names | Corrected a wrong assumption about the real process |
+| Lock vs. fluid | Claude recommended locking routes after the cutoff; Jumar declined ("i'm dealing with non-operations here so things like timelines and deadlines are fluid") and chose re-solving over hand fixes | Knows the organization; rejected two AI recommendations |
+| Boxes vs. bags | "a box is a big container ... It was just my way to grok volume ... Cars don't actually have boxes in them." Then set capacity from experience: "you could probably fit half of the donations in one sedan but we don't because getting the right bag would be a nightmare so probably each sedan can max out at 20" | Corrected a model the AI took too literally; a real-world constraint no data would show |
+| Overcaution | Claude listed the engine as not fully proven; Jumar: "its been run on real family data though" | Pushed back on hedging |
+| Hosting | Jumar asked for a web tool, then: "I do not understand what you are proposing ... break it down for me so I can make an informed decision." After a plain-language breakdown, decided to keep it on their own computer | Insisted on understanding before deciding; chose the simpler, private option |
+
+### Times Jumar was surprised (honest learning moments)
+- "python makes webpages????" (on Streamlit)
+- "wait i gotta pay to rent a computer? So cloudflare isn't a computer?"
+- "cloudflare is a phone book that I pay 20 bucks for each year?" (it's the domain name; the phone book and the login gate are free)
+
+These show the edge of Jumar's technical knowledge and how the collaboration handled it: plain-language explanations, then Jumar made the call.
+
+### Times the AI caught something for Jumar
+- Flagged a screenshot that showed a family's name, phone and address, and asked to crop next time (nothing was copied).
+- Pointed out that the old "2 boxes per car" default could leave half the families unrouted, which led to the bags correction.
+- Pointed out that a hosted tool would move family data off the laptop without the parish's OK.
+
+### Where to find more (careful)
+- `solver/CLAUDE.md` ("Decided" list with dates), `solver/SKIPPED_SKILLS.md`, `git log` on branch `ai-implementation`: safe to read and quote.
+- Raw session transcripts (`~/.claude/projects/d--Dev-giving-tree/*.jsonl`) have more examples from earlier sessions, but **may include real codes or address fragments from geocoding fixes. Don't quote them directly; ask Jumar** and use only lines they approve.
+
+---
+
 ## Plan: bringing it into aftline.com
 
-**Goal:** a case study page (for example `aftline.com/work/giving-tree`) that shows a UX designer solving a real operations problem with code, from mental model to printed artifact.
+**Goal:** a case study page (for example `aftline.com/work/giving-tree`) about **how Jumar works with AI**, told through a real project: a UX designer driving an AI to solve a real operations problem, from mental model to printed artifact.
 
 **Hosting:** everything here is static (images, one HTML map, one xlsx), so it goes in the portfolio's static folder on Vercel (Next.js: `public/giving-tree/`). No server, no cost, no real data.
 
@@ -98,7 +152,7 @@ uv run python demo/make_demo.py
    6. Iterations: the 5 route-picture iterations as a step-through or before/after slider. (Jumar has a `design-decision-walkthrough` skill for animated before → after walkthroughs; consider it here.)
    7. Interactive map: embed `demo-map.html` in an iframe, labeled "demo data".
    8. Results: real-season counts (after Jumar confirms) and the 45–51 min balance.
-   9. Privacy and AI-assisted process: how the work was split and how family data was protected.
+   9. **How we worked together** (give this the most space): the working agreement, the corrections table (pick 5-7, quote Jumar), the East Coast idea as the turning point, the surprised moments, the learning-debt ledger. Privacy rules belong here too.
    10. What's next: a coordinator web page (local), self-hosted routing, the parish web app.
 4. **Label everything "demo data"** near the map and pictures.
 5. **Check:** phone width (the map iframe needs a fixed height), image alt text, the map credit visible, no file from `solver/data/` anywhere.
@@ -108,3 +162,4 @@ uv run python demo/make_demo.py
 - Whether to publish the real-season counts.
 - Whether to offer the sample packet as a download.
 - Tone: process-heavy case study or short project card linking to a longer write-up.
+- Which quotes Jumar is comfortable publishing (all above are theirs, but they should pick).
