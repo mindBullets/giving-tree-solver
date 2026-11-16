@@ -16,6 +16,7 @@ Usage: uv run python scripts/output_2026.py [workbook] [geocoded csv] [drivers f
 """
 import sys
 from io import BytesIO
+from pathlib import Path
 from urllib.parse import quote
 
 import folium
@@ -237,7 +238,18 @@ def build_map(path, routes, geocoded, drivers, allow_estimate=False, path_fn=Non
     return straight
 
 
-def main(argv=None, out_workbook=cfg.OUTPUT_WORKBOOK, out_map=cfg.OUTPUT_MAP):
+def save_pictures(folder, images):
+    """Writes {route: PNG bytes} as <route>.png, replacing the folder's old pictures."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob('*.png'):
+        old.unlink()
+    for did, png in images.items():
+        (folder / f'{did}.png').write_bytes(png)
+
+
+def main(argv=None, out_workbook=cfg.OUTPUT_WORKBOOK, out_map=cfg.OUTPUT_MAP, out_pictures=None):
+    """out_pictures: folder to also save each route picture as <route>.png (the web page shows them)."""
     argv, allow_estimate = split_flag(sys.argv[1:] if argv is None else argv)
     p = argv + [None] * (4 - len(argv))
     workbook, geocoded_path = p[0] or cfg.LOADER_INPUT, p[1] or cfg.GEOCODED_OUTPUT
@@ -266,6 +278,8 @@ def main(argv=None, out_workbook=cfg.OUTPUT_WORKBOOK, out_map=cfg.OUTPUT_MAP):
         print(f'WARNING: route pictures left out of the driver tabs (map tiles failed: {e})')
     write_workbook(out_workbook, summary, per_driver, pickups, not_routed, links, note,
                    images=images, flag_codes={c for c, _, _ in mismatches})
+    if out_pictures:
+        save_pictures(out_pictures, images)
     try:
         straight = build_map(out_map, routes, geocoded, drivers, allow_estimate)
     except routing.RoutingUnavailable as e:

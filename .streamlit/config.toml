@@ -1,0 +1,14 @@
+# Giving Tree Routes web page: this computer only, nothing sent to Streamlit.
+[server]
+address = "localhost"
+port = 8501
+
+[browser]
+gatherUsageStats = false
+serverAddress = "localhost"
+
+[theme]
+base = "light"
+
+[client]
+toolbarMode = "viewer"   # hide the Deploy button (this page is never deployed)

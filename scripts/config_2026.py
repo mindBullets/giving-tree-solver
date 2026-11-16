@@ -54,6 +54,7 @@ ROUTES_OUTPUT = 'data/routes-2026.csv'
 # Output.
 OUTPUT_WORKBOOK = 'data/routes-2026.xlsx'
 OUTPUT_MAP = 'data/routes-2026-map.html'
+OUTPUT_PICTURES = 'data/route-pictures'   # one PNG per route, for the web page
 # Google Maps directions links: 9 stops between start and end fit in one link in the app and on
 # desktop (mobile browsers without the app allow only 3). Longer routes are split into more links.
 MAPS_MAX_WAYPOINTS = 9
