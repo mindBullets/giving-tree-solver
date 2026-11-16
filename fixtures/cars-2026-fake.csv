@@ -1,0 +1,12 @@
+driver_id,name,phone,vehicle,capacity_boxes,confirmed
+R-01,,,SUV,4,yes
+R-02,,,SUV,4,yes
+R-03,,,SUV,4,yes
+R-04,,,SUV,4,yes
+R-05,,,SUV,4,yes
+R-06,,,SUV,4,yes
+R-07,,,SUV,4,yes
+R-08,,,minivan,3,yes
+R-09,,,sedan,2,yes
+R-10,,,sedan,,yes
+R-11,,,pickup,5,yes

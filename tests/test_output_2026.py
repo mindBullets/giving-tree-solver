@@ -89,10 +89,10 @@ def test_workbook(tmp_path, fake):
     wb = load_workbook(p)
     assert wb.sheetnames == ['Summary', 'D-1', 'D-2', 'Pickups', 'Not routed']
 
-    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=2, dtype=str)
+    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=4, dtype=str)
     assert list(d1['Code']) == ['T-2', 'T-1']
     assert list(d1['Unit'].fillna('')) == ['', '2']
-    link = wb['D-1']['A1'].hyperlink.target
+    link = wb['D-1']['A3'].hyperlink.target
     q = params(link)
     assert q['waypoints'] == '2 B St, San Carlos, CA 94070|1 A St #2, Belmont, CA 94002'   # T-1 has unit 2
     assert q['origin'] == q['destination'] == cfg.DEPOT['address']
@@ -104,6 +104,24 @@ def test_workbook(tmp_path, fake):
 
     assert list(pd.read_excel(p, sheet_name='Pickups')['Code']) == ['T-3']
     assert list(pd.read_excel(p, sheet_name='Not routed')['Code']) == ['T-4']
+
+
+def test_route_tab_heading_for_matching_a_driver_on_the_night(tmp_path, fake):
+    families, routes, drivers, _ = fake
+    drivers = drivers.assign(name='', phone='')          # routes made ahead: no names yet
+    p = tmp_path / 'r.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers))
+    ws = load_workbook(p)['D-1']
+    assert ws['A1'].value.startswith('Route D-1  |  2 stops, 5 bags  |  car must hold 2 boxes')
+    assert ws['A2'].value.startswith('Driver: ____') and 'Phone: ____' in ws['A2'].value
+    assert load_workbook(p)['D-2']['A1'].value == 'Route D-2  |  0 stops, 0 bags  |  car must hold 0 boxes'
+    summary = pd.read_excel(p, sheet_name='Summary')
+    assert list(summary.columns[:2]) == ['Route', 'Driver'] and summary.loc[0, 'Car must hold (boxes)'] == 2
+
+
+@pytest.mark.parametrize('bags, boxes', [(0, 0), (1, 1), (4, 1), (5, 2), (8, 2), (9, 3)])
+def test_boxes_needed(bags, boxes):
+    assert o.boxes_needed(bags) == boxes
 
 
 def test_no_not_routed_tab_when_all_routed(tmp_path, fake):
@@ -205,7 +223,7 @@ def test_bag_tags_in_driver_tab_and_pickups(tmp_path, fake):
     families, routes, drivers, _ = fake
     p = tmp_path / 'r.xlsx'
     o.write_workbook(p, *o.build_tables(families, routes, drivers))
-    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=2, dtype=str).fillna('')
+    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=4, dtype=str).fillna('')
     assert list(d1['Bag tags']) == ['', '12, 13']           # T-2 untagged, T-1 tagged
     assert list(pd.read_excel(p, sheet_name='Pickups', dtype=str)['Bag tags']) == ['30']
 
@@ -223,8 +241,8 @@ def test_mismatch_cell_is_shaded(tmp_path, fake):
     o.write_workbook(p, *o.build_tables(families, routes, drivers), flag_codes={'T-1'})
     ws = load_workbook(p)['D-1']
     col = o.STOP_COLUMNS.index('Bag tags') + 1
-    assert ws.cell(row=5, column=col).fill.fgColor.rgb.endswith('F4CCCC')   # link row 1, header row 3, T-1 is stop 2 -> row 5
-    assert ws.cell(row=4, column=col).fill.fill_type is None             # T-2 not flagged
+    assert ws.cell(row=7, column=col).fill.fgColor.rgb.endswith('F4CCCC')   # 2 heading rows, link row 3, header row 5, T-1 is stop 2 -> row 7
+    assert ws.cell(row=6, column=col).fill.fill_type is None             # T-2 not flagged
 
 
 # ---- route pictures ----
@@ -369,8 +387,8 @@ def test_route_picture_sits_below_stop_list(tmp_path, fake):
     wb = load_workbook(p)
     pics = wb['D-1']._images
     assert len(pics) == 1 and len(wb['D-2']._images) == 0
-    # 1 link row, blank, header on row 3, 2 stops on rows 4-5, blank, picture at row 7 (0-based 6)
-    assert pics[0].anchor._from.row == 6 and pics[0].anchor._from.col == 0
+    # 2 heading rows, link row 3, blank, header on row 5, 2 stops on rows 6-7, blank, picture at row 9 (0-based 8)
+    assert pics[0].anchor._from.row == 8 and pics[0].anchor._from.col == 0
     ext = pics[0].anchor.ext   # shown size in EMU (9525 per pixel); reloading resets .width to picture pixels
     assert (ext.width // 9525, ext.height // 9525) == route_image.printed_size(images['D-1'])
 

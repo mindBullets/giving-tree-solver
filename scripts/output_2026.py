@@ -1,7 +1,8 @@
 """Turns the solver's routes into what people use on delivery day.
 
-- Excel workbook: Summary tab (one row per driver, with Google Maps links), one tab per driver
-  (stops in order with names, phones, address, unit, bags, bag tags, notes, then a printable
+- Excel workbook: Summary tab (one row per route, with Google Maps links), one tab per route
+  (heading: route id, stops, bags, boxes the car must hold, and Driver/Phone lines to write in on
+  the night; then stops in order with names, phones, address, unit, bags, bag tags, notes, then a printable
   route picture labeled with stop number and code), Pickups tab, and a Not routed tab when any
   delivery family is missing from the routes.
 - Bag tags check: a family whose number of tags differs from its bags is reported and its
@@ -13,6 +14,7 @@
 
 Usage: uv run python scripts/output_2026.py [workbook] [geocoded csv] [drivers file] [routes csv] [--allow-estimate]
 """
+import math
 import sys
 from io import BytesIO
 from urllib.parse import quote
@@ -33,6 +35,7 @@ COLORS = ['red', 'blue', 'green', 'purple', 'orange', 'darkred', 'cadetblue', 'd
           'darkblue', 'pink', 'gray', 'black', 'lightred', 'beige', 'darkpurple', 'lightblue']
 STOP_COLUMNS = ['Stop', 'Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'Street', 'Unit',
                 'City', 'Zip', 'Bags', 'Bag tags', 'Est. minutes after leaving', 'Notes']
+HEADING_ROWS = 2   # route line + driver write-in line at the top of each route tab
 FLAG_FILL = PatternFill('solid', fgColor='F4CCCC')   # light red: bag tag count differs from bags
 OSRM_NOTE = 'Drive times: OSRM road times (no traffic), plus {service} min at each door.'
 ESTIMATE_NOTE = ('Drive times are ESTIMATED from straight-line distance (OSRM was not used). '
@@ -79,9 +82,12 @@ def build_tables(families, routes, drivers):
         per_driver[did] = pd.DataFrame(rows, columns=STOP_COLUMNS)
         links = maps_links([church] + [full_address(fam.loc[c]) for c in r['code']] + [church]) if len(r) else []
         links_by_driver[did] = links
-        summary.append({'Driver': did, 'Name': d.get('name', ''), 'Phone': d.get('phone', ''),
+        # Routes are made ahead and handed to drivers on the night: 'Route' is the id from the cars
+        # list; Driver/Phone are blank to write in unless the list names someone.
+        summary.append({'Route': did, 'Driver': d.get('name', ''), 'Phone': d.get('phone', ''),
                         'Vehicle': d.get('vehicle', ''), 'Stops': len(r), 'Bags': int(r['bags'].sum()),
-                        'Capacity (bags)': int(d['capacity_bags']),
+                        'Car must hold (boxes)': boxes_needed(int(r['bags'].sum())),
+                        'Planned car (boxes)': d['capacity_bags'] / cfg.BAGS_PER_BOX,
                         'Route minutes (est.)': int(r['arrive_min'].max() + cfg.SERVICE_MINUTES) if len(r) else 0})
     pickups = families[families['is_pickup']][['code', 'parent1_name', 'parent2_name', 'phone1', 'phone2',
                                                'num_kids', 'bag_tags', 'notes']]
@@ -90,6 +96,19 @@ def build_tables(families, routes, drivers):
     not_routed = families[~families['is_pickup'] & ~families['code'].isin(routed)][['code', 'num_kids']]
     not_routed.columns = ['Code', 'Kids']
     return pd.DataFrame(summary), per_driver, pickups, not_routed, links_by_driver
+
+
+def boxes_needed(bags):
+    """Smallest whole number of boxes that holds this many bags."""
+    return math.ceil(bags / cfg.BAGS_PER_BOX)
+
+
+def route_heading(row):
+    """Two lines at the top of a route tab, for matching a driver to the route on the night."""
+    minutes = f'  |  about {row["Route minutes (est.)"]} min' if row['Stops'] else ''
+    return [f'Route {row["Route"]}  |  {row["Stops"]} stops, {row["Bags"]} bags  |  '
+            f'car must hold {row["Car must hold (boxes)"]} boxes{minutes}',
+            f'Driver: {row["Driver"] or "_" * 24}     Phone: {row["Phone"] or "_" * 16}']
 
 
 def times_estimated(routes):
@@ -121,19 +140,23 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
         base = len(summary.columns)
         for i in range(n_links):
             ws.cell(row=1, column=base + 1 + i, value=f'Google Maps {i + 1}' if n_links > 1 else 'Google Maps')
-        for r, did in enumerate(summary['Driver'], start=2):
+        for r, did in enumerate(summary['Route'], start=2):
             for i, url in enumerate(links_by_driver[did]):
                 _link(ws.cell(row=r, column=base + 1 + i), url, 'Open route' + (f' part {i + 1}' if len(links_by_driver[did]) > 1 else ''))
         if note:
             ws.cell(row=len(summary) + 3, column=1, value=note).font = Font(bold='ESTIMATED' in note)
+        heading = {row['Route']: route_heading(row) for _, row in summary.iterrows()}
         for did, table in per_driver.items():
             name = str(did)[:31]
-            table.to_excel(xw, sheet_name=name, index=False, startrow=len(links_by_driver[did]) + 1)
+            links = links_by_driver[did]
+            table.to_excel(xw, sheet_name=name, index=False, startrow=HEADING_ROWS + len(links) + 1)
             ws = xw.sheets[name]
-            for i, url in enumerate(links_by_driver[did]):
-                _link(ws.cell(row=1 + i, column=1), url,
-                      'Google Maps route' + (f' part {i + 1} of {len(links_by_driver[did])}' if len(links_by_driver[did]) > 1 else ''))
-            header_row = len(links_by_driver[did]) + 2          # Excel rows count from 1
+            for i, text in enumerate(heading[did]):
+                ws.cell(row=1 + i, column=1, value=text).font = Font(bold=True, size=14)
+            for i, url in enumerate(links):
+                _link(ws.cell(row=HEADING_ROWS + 1 + i, column=1), url,
+                      'Google Maps route' + (f' part {i + 1} of {len(links)}' if len(links) > 1 else ''))
+            header_row = HEADING_ROWS + len(links) + 2          # Excel rows count from 1
             tag_col = STOP_COLUMNS.index('Bag tags') + 1
             for i, code in enumerate(table['Code']):
                 if code in flag_codes:
@@ -145,10 +168,12 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
         pickups.to_excel(xw, sheet_name='Pickups', index=False)
         if len(not_routed):
             not_routed.to_excel(xw, sheet_name='Not routed', index=False)
+        route_tabs = {str(did)[:31] for did in per_driver}
         for ws in xw.book.worksheets:
+            skip = HEADING_ROWS if ws.title in route_tabs else 0   # long heading lines spill over, don't widen
             for col in ws.columns:
-                width = max(len(str(c.value or '')) for c in col
-                            if not str(c.value or '').startswith('http') and c.value != note)
+                width = max((len(str(c.value or '')) for c in col if c.row > skip
+                            and not str(c.value or '').startswith('http') and c.value != note), default=0)
                 ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), 40)
 
 
