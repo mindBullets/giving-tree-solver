@@ -121,6 +121,8 @@ The portfolio piece is about **how Jumar works with AI**, not only what was buil
 - "wait i gotta pay to rent a computer? So cloudflare isn't a computer?"
 - "cloudflare is a phone book that I pay 20 bucks for each year?" (it's the domain name; the phone book and the login gate are free)
 
+- 2026-11-16, near the end of the build: "i feel uneasy delivering something that I don't fully understand." Answered with an estimate for working through the learning-debt ledger (`SKIPPED_SKILLS.md`) and a plan to understand the parts of the pipeline first, before learning every skill.
+
 These show the edge of Jumar's technical knowledge and how the collaboration handled it: plain-language explanations, then Jumar made the call.
 
 ### Times the AI caught something for Jumar
