@@ -85,7 +85,7 @@ Done:
 - Fake drivers in `fixtures/drivers-fake.csv`: 15 drivers, capacities in bags (converted from the old boxes x 5 on 2026-11-16). Edge cases: D-09 not confirmed (exclude), D-13 blank capacity (default to standard). 14 confirmed drivers vs. 12 fake deliveries also exercises the "more drivers than stops" relaxation of the minimum-stops rule.
 - Pushed to private GitHub repo `mindBullets/giving-tree-solver` (remote `origin`, upstream set). After committing, `git push` uploads.
 
-Build to December (AI-assisted), branch `ai-implementation` (not pushed; ask before pushing or merging). Every code commit is logged in `SKIPPED_SKILLS.md`. 175 tests pass (`uv run pytest`). Mode: full auto except design decisions; I run every real-data command.
+Build to December (AI-assisted), branch `ai-implementation` (pushed to origin 2026-11-16; ask before merging). Every code commit is logged in `SKIPPED_SKILLS.md`. 175 tests pass (`uv run pytest`). Mode: full auto except design decisions; I run every real-data command.
 1. ✅ 2026 data: `scripts/convert_2026.py` (one-time; already run, I hand-edited the output `data/Giving Tree 2026 tabular.xlsx` — never rerun it with `--force`) and `scripts/load_2026.py`. Real: 65 families, 64 deliveries, 1 pickup (E-4), 147 kids.
 2. ✅ Geocode: `scripts/geocode_2026.py` -> `data/families-2026-geocoded.csv`. Real: 63 address_found + 1 manual (E-10), 0 to review, farthest 6.8 mi (radius 15). Backups: `data/families-2026-geocoded.bak.csv`, `.manual-backup.csv`. Hand fix = enter lat/long and set status (col B) to `manual`; review_reason is recomputed.
 3. ✅ Distance: `scripts/distance_2026.py`, OSRM road times (step 5b); haversine x 1.3 at 25 mph only with `--allow-estimate`.
