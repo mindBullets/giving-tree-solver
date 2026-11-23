@@ -19,7 +19,7 @@ INTERPOLATED_PLACE_RANK = 28
 STATE = 'CA'
 COUNTRY = 'USA'
 
-LOADER_INPUT = 'data/Giving Tree 2026 tabular.xlsx'
+LOADER_INPUT = 'data/Giving Tree 2026 tabular 23Nov.xlsx'
 GEOCODED_OUTPUT = 'data/families-2026-geocoded.csv'
 
 # Road routing (OSRM: drive times between stops and road paths for the map, no traffic).
@@ -40,7 +40,7 @@ MATRIX_OUTPUT = 'data/distance-matrix-2026.csv'
 DEPOT_LABEL = 'DEPOT'
 
 # Drivers and capacity.
-DRIVERS_INPUT = 'data/drivers-2026.csv'   # CSV or .xlsx; columns driver_id, name, phone, vehicle, capacity_bags, confirmed
+DRIVERS_INPUT = 'data/cars-2026.csv'   # CSV or .xlsx; columns driver_id, name, phone, vehicle, capacity_bags, confirmed
 STANDARD_CAPACITY_BAGS = 20   # used when a car's capacity is blank. Practical cap: more bags and the
                               # driver can't find the right one at the door, even if more would fit
 BAGS_PER_KID = 1

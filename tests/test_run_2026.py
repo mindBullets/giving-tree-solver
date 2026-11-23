@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
+import config_2026 as cfg
 import run_2026 as run
 import solve_2026
 
@@ -65,7 +66,7 @@ def page(tmp_path, monkeypatch, with_season):
     data = tmp_path / 'data'
     data.mkdir()
     if with_season:
-        shutil.copy(DEMO / 'demo-families.xlsx', data / 'Giving Tree 2026 tabular.xlsx')
+        shutil.copy(DEMO / 'demo-families.xlsx', data / Path(cfg.LOADER_INPUT).name)
         shutil.copy(DEMO / 'demo-cars.csv', data / 'cars-2026.csv')
         shutil.copy(DEMO / 'demo-geocoded.csv', data / 'families-2026-geocoded.csv')
         shutil.copy(DEMO / 'demo-routes.xlsx', data / 'routes-2026.xlsx')
@@ -84,7 +85,7 @@ def test_web_page_with_nothing_yet(tmp_path, monkeypatch):
 def test_web_page_shows_a_finished_season(tmp_path, monkeypatch):
     at = page(tmp_path, monkeypatch, with_season=True)
     assert not at.exception
-    assert at.selectbox[0].value == 'data/Giving Tree 2026 tabular.xlsx'
+    assert at.selectbox[0].value == cfg.LOADER_INPUT
     assert at.selectbox[1].value == 'data/cars-2026.csv'
     table = at.dataframe[0].value
     assert len(table) == 12                                               # one row per route
