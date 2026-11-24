@@ -151,3 +151,36 @@ def test_build_routes_estimate_is_marked(monkeypatch):
     monkeypatch.setattr(routing, '_http_get', osrm_down)
     routes, _, _, _ = s.build_routes(*five_families(), allow_estimate=True, time_limit_s=1)
     assert set(routes['time_source']) == {'estimate'}
+
+
+# ---- bikes: at most one bike family per route ----
+
+def test_one_bike_family_per_route():
+    m = line_matrix(7)
+    has_bike = [False, True, True, False, True, False, False]
+    routes, dropped, _ = s.solve(m, [0] + [1] * 6, [20, 20, 20], min_stops=0, time_limit_s=1, has_bike=has_bike)
+    assert dropped == []
+    for r in stops_of(routes):
+        assert sum(has_bike[n] for n in r) <= 1
+
+
+def test_family_with_two_bikes_still_routes():
+    # The limit counts families with a bike, not bikes (decided 2026-11-23).
+    families = pd.DataFrame({'code': ['T-1', 'T-2'], 'num_kids': [2, 1], 'bikes': [2, 0]})
+    geocoded = pd.DataFrame({'code': ['T-1', 'T-2'], 'status': ['address_found'] * 2,
+                             'lat': [37.52, 37.53], 'long': [-122.28, -122.29]})
+    drivers = pd.DataFrame({'driver_id': ['D-1'], 'capacity_bags': [8]})
+    routes, summary, dropped, _ = s.build_routes(families, geocoded, drivers, time_limit_s=1)
+    assert dropped == []
+    assert dict(zip(routes['code'], routes['bikes'])) == {'T-1': 2, 'T-2': 0}
+    assert summary.loc[0, 'bikes'] == 2
+
+
+def test_more_bike_families_than_cars_reported():
+    families = pd.DataFrame({'code': ['T-1', 'T-2', 'T-3'], 'num_kids': [1, 1, 1], 'bikes': [1, 1, 0]})
+    geocoded = pd.DataFrame({'code': ['T-1', 'T-2', 'T-3'], 'status': ['address_found'] * 3,
+                             'lat': [37.52, 37.53, 37.54], 'long': [-122.28, -122.29, -122.30]})
+    drivers = pd.DataFrame({'driver_id': ['D-1'], 'capacity_bags': [8]})
+    routes, _, dropped, _ = s.build_routes(families, geocoded, drivers, time_limit_s=1)
+    assert len(dropped) == 1 and dropped[0][1] == 'more bike families than cars'
+    assert int((routes['bikes'] > 0).sum()) == 1

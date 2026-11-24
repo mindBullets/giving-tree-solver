@@ -44,6 +44,7 @@ DRIVERS_INPUT = 'data/cars-2026.csv'   # CSV or .xlsx; columns driver_id, name, 
 STANDARD_CAPACITY_BAGS = 20   # used when a car's capacity is blank. Practical cap: more bags and the
                               # driver can't find the right one at the door, even if more would fit
 BAGS_PER_KID = 1
+MAX_BIKE_FAMILIES_PER_ROUTE = 1   # bikes are bulky: one family with a bike per car (decided 2026-11-23)
 
 # Solver.
 MIN_STOPS_PER_DRIVER = 4      # lowered automatically when there are too many drivers for the stops

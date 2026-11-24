@@ -393,3 +393,21 @@ def test_main_tiles_down_warns_and_still_writes(tmp_path, fake, monkeypatch, cap
     test_main_end_to_end(tmp_path, fake)
     out = capsys.readouterr().out
     assert 'WARNING: route pictures left out' in out and 'with route picture: 0' in out
+
+
+def test_bikes_shown_in_summary_stop_list_and_heading(tmp_path, fake):
+    families, routes, drivers, _ = fake
+    routes = routes.assign(bikes=[1 if c == 'T-1' else 0 for c in routes['code']])
+    p = tmp_path / 'b.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers))
+    assert ' |  1 bike  | ' in load_workbook(p)['D-1']['A1'].value
+    assert 'bike' not in load_workbook(p)['D-2']['A1'].value       # no bikes: heading unchanged
+    assert list(pd.read_excel(p, sheet_name='Summary')['Bikes']) == [1, 0]
+    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=4)
+    assert dict(zip(d1['Code'], d1['Bikes'])) == {'T-2': 0, 'T-1': 1}
+
+
+def test_routes_file_without_bikes_still_works(fake):
+    families, routes, drivers, _ = fake
+    summary, per_driver, *_ = o.build_tables(families, routes.drop(columns='bikes', errors='ignore'), drivers)
+    assert list(summary['Bikes']) == [0, 0]

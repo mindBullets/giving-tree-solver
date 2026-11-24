@@ -34,7 +34,7 @@ from load_2026 import LoadError, load_families, tag_list
 COLORS = ['red', 'blue', 'green', 'purple', 'orange', 'darkred', 'cadetblue', 'darkgreen',
           'darkblue', 'pink', 'gray', 'black', 'lightred', 'beige', 'darkpurple', 'lightblue']
 STOP_COLUMNS = ['Stop', 'Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'Street', 'Unit',
-                'City', 'Zip', 'Bags', 'Bag tags', 'Est. minutes after leaving', 'Notes']
+                'City', 'Zip', 'Bags', 'Bikes', 'Bag tags', 'Est. minutes after leaving', 'Notes']
 HEADING_ROWS = 2   # route line + driver write-in line at the top of each route tab
 FLAG_FILL = PatternFill('solid', fgColor='F4CCCC')   # light red: bag tag count differs from bags
 OSRM_NOTE = 'Drive times: OSRM road times (no traffic), plus {service} min at each door.'
@@ -68,6 +68,8 @@ def full_address(r):
 def build_tables(families, routes, drivers):
     """Returns dict of DataFrames: summary, per-driver stop tables, pickups, not_routed; plus links."""
     fam = families.set_index('code')
+    if 'bikes' not in routes.columns:   # routes file from before the bike rule
+        routes = routes.assign(bikes=0)
     church = cfg.DEPOT['address']
     summary, per_driver, links_by_driver = [], {}, {}
     for _, d in drivers.iterrows():
@@ -77,7 +79,7 @@ def build_tables(families, routes, drivers):
         for _, s in r.iterrows():
             f = fam.loc[s['code']]
             rows.append([s['stop'], s['code'], f['parent1_name'], f['parent2_name'], f['phone1'], f['phone2'],
-                         f['street'], f['unit'], f['city'], f['zip'], s['bags'], f['bag_tags'], s['arrive_min'],
+                         f['street'], f['unit'], f['city'], f['zip'], s['bags'], int(s['bikes']), f['bag_tags'], s['arrive_min'],
                          f['notes']])
         per_driver[did] = pd.DataFrame(rows, columns=STOP_COLUMNS)
         links = maps_links([church] + [full_address(fam.loc[c]) for c in r['code']] + [church]) if len(r) else []
@@ -86,6 +88,7 @@ def build_tables(families, routes, drivers):
         # list; Driver/Phone are blank to write in unless the list names someone.
         summary.append({'Route': did, 'Driver': d.get('name', ''), 'Phone': d.get('phone', ''),
                         'Vehicle': d.get('vehicle', ''), 'Stops': len(r), 'Bags': int(r['bags'].sum()),
+                        'Bikes': int(r['bikes'].sum()),
                         'Car holds (bags)': int(d['capacity_bags']),
                         'Route minutes (est.)': int(r['arrive_min'].max() + cfg.SERVICE_MINUTES) if len(r) else 0})
     pickups = families[families['is_pickup']][['code', 'parent1_name', 'parent2_name', 'phone1', 'phone2',
@@ -100,7 +103,9 @@ def build_tables(families, routes, drivers):
 def route_heading(row):
     """Two lines at the top of a route tab, for matching a driver to the route on the night."""
     minutes = f'  |  about {row["Route minutes (est.)"]} min' if row['Stops'] else ''
-    return [f'Route {row["Route"]}  |  {row["Stops"]} stops  |  {row["Bags"]} bags{minutes}',
+    bikes = row.get('Bikes', 0)
+    bike_text = f'  |  {bikes} bike{"s" if bikes != 1 else ""}' if bikes else ''
+    return [f'Route {row["Route"]}  |  {row["Stops"]} stops  |  {row["Bags"]} bags{bike_text}{minutes}',
             f'Driver: {row["Driver"] or "_" * 24}     Phone: {row["Phone"] or "_" * 16}']
 
 

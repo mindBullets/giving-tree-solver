@@ -45,7 +45,8 @@ def test_rows_and_columns(book):
     fam, _ = L.load_families(book)
     assert list(fam['code']) == ['T-1', 'T-2', 'T-3', 'T-4', 'T-5', 'T-6', 'T-7']
     assert list(fam.columns) == ['code', 'parent1_name', 'parent2_name', 'phone1', 'phone2', 'street',
-                                 'unit', 'city', 'zip', 'is_pickup', 'notes', 'num_kids', 'geocode_query', 'bag_tags']
+                                 'unit', 'city', 'zip', 'is_pickup', 'notes', 'num_kids', 'geocode_query', 'bag_tags',
+                                 'bikes', 'bikes_from']
     assert set(fam['bag_tags']) == {''}   # Bag_Tags column missing from the sheet -> blank
 
 
@@ -157,3 +158,59 @@ def test_bag_tags_normalized(tmp_path):
                                         ('E-4-1, E-4-2', ['E-4-1', 'E-4-2']), (' , ', [])])
 def test_tag_list(text, tags):
     assert L.tag_list(text) == tags
+
+
+# ---- bikes ----
+
+@pytest.mark.parametrize('wish, is_bike', [
+    ('Bike', True), ('a bicycle and a ball', True), ('BICI roja', True), ('bicicleta', True),
+    ('2 bikes', True), ('bicicletas', True), ('scooter', False), ('motorbike toy', False),
+    ('biker jacket', False), ('', False)])
+def test_is_bike_wish(wish, is_bike):
+    assert L.is_bike_wish(wish) is is_bike
+
+
+def bike_book(tmp_path, bikes_column=None):
+    families = [fam_row('T-1'), fam_row('T-2'), fam_row('T-3'), fam_row('T-4', pickup='yes'), fam_row('T-5')]
+    fam = pd.DataFrame(families, columns=FAM_HEADER)
+    if bikes_column is not None:
+        fam['Bikes'] = bikes_column
+    kids = pd.DataFrame({'Code': ['T-1', 'T-1', 'T-2', 'T-3', 'T-4', 'T-5'],
+                         'Wishes': ['Bike', 'bicicleta', 'lego', 'Bicycle', 'bike', 'doll']})
+    p = tmp_path / 'bikes.xlsx'
+    with pd.ExcelWriter(p) as xw:
+        fam.to_excel(xw, sheet_name='Families', index=False)
+        kids.to_excel(xw, sheet_name='Kids', index=False)
+    return p
+
+
+def test_bikes_counted_from_wishes(tmp_path):
+    fam, _ = L.load_families(bike_book(tmp_path))
+    assert dict(zip(fam['code'], fam['bikes'])) == {'T-1': 2, 'T-2': 0, 'T-3': 1, 'T-4': 1, 'T-5': 0}
+    assert dict(zip(fam['code'], fam['bikes_from'])) == {
+        'T-1': 'wishes', 'T-2': '', 'T-3': 'wishes', 'T-4': 'wishes', 'T-5': ''}
+
+
+def test_bikes_column_overrides(tmp_path):
+    # T-1 '' = use wishes; T-2 1 = a bike the wishes missed; T-3 0 = false hit; T-5 'lots' = not a number
+    fam, warnings = L.load_families(bike_book(tmp_path, ['', 1, 0, '', 'lots']))
+    assert dict(zip(fam['code'], fam['bikes'])) == {'T-1': 2, 'T-2': 1, 'T-3': 0, 'T-4': 1, 'T-5': 0}
+    assert fam.set_index('code').at['T-2', 'bikes_from'] == 'Bikes column'
+    assert ('T-5', 'Bikes column is not a whole number; counted bikes from wishes') in warnings
+
+
+def test_wish_text_never_kept(tmp_path):
+    fam, _ = L.load_families(bike_book(tmp_path))
+    flat = fam.astype(str).to_numpy().ravel()
+    assert not any(w in flat for w in ['Bike', 'bicicleta', 'lego', 'Bicycle', 'doll'])
+
+
+def test_no_wishes_column_means_no_bikes(book):
+    fam, _ = L.load_families(book)    # 'secret wish' only
+    assert set(fam['bikes']) == {0}
+
+
+def test_bike_line(tmp_path):
+    fam, _ = L.load_families(bike_book(tmp_path, ['', 1, '', '', '']))
+    assert L.bike_line(fam) == ('bike families: 4: T-1 (2), T-2 (1, from Bikes column), T-3 (1), '
+                                'T-4 (1, pickup)')

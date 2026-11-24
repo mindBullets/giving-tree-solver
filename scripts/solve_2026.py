@@ -3,6 +3,7 @@
 - The church is the depot: every route starts and ends there.
 - Each confirmed driver is one vehicle with a capacity in bags.
 - Each family needs num_kids x BAGS_PER_KID bags.
+- At most MAX_BIKE_FAMILIES_PER_ROUTE families with a bike per route (a second capacity, like bags).
 - Every driver should get at least MIN_STOPS_PER_DRIVER stops (soft; lowered automatically
   when there are more drivers than the stops allow).
 - Cost = drive time + SERVICE_MINUTES per stop, with a balance term so no route runs far longer.
@@ -32,7 +33,7 @@ MIN_STOPS_PENALTY = 1_000_000  # per missing stop below the minimum; outranks ba
 BALANCE_COEFFICIENT = 100      # weight on the longest route's time
 OVER_TARGET_COEFFICIENT = 100  # per second a route runs past TARGET_ROUTE_MINUTES
 HORIZON_S = 12 * 3600
-ROUTE_COLUMNS = ['driver_id', 'stop', 'code', 'bags', 'arrive_min', 'time_source']
+ROUTE_COLUMNS = ['driver_id', 'stop', 'code', 'bags', 'bikes', 'arrive_min', 'time_source']
 
 
 def effective_min_stops(n_stops, n_drivers, wanted=cfg.MIN_STOPS_PER_DRIVER):
@@ -41,8 +42,11 @@ def effective_min_stops(n_stops, n_drivers, wanted=cfg.MIN_STOPS_PER_DRIVER):
 
 def solve(matrix, demands, capacities, min_stops=cfg.MIN_STOPS_PER_DRIVER,
           service_s=cfg.SERVICE_MINUTES * 60, time_limit_s=cfg.SOLVER_TIME_LIMIT_S,
-          target_route_s=cfg.TARGET_ROUTE_MINUTES * 60):
+          target_route_s=cfg.TARGET_ROUTE_MINUTES * 60, has_bike=None,
+          max_bike_families=cfg.MAX_BIKE_FAMILIES_PER_ROUTE):
     """matrix: seconds, node 0 = depot. demands: bags per node (0 for depot).
+    has_bike: True per node for a family with a bike (None = no bikes); each route takes at most
+    max_bike_families of them.
     Returns (routes: list per vehicle of [(node, arrival_s, load_after)], dropped nodes, min_stops used)."""
     n, v = len(matrix), len(capacities)
     manager = pywrapcp.RoutingIndexManager(n, v, 0)
@@ -64,6 +68,10 @@ def solve(matrix, demands, capacities, min_stops=cfg.MIN_STOPS_PER_DRIVER,
     demand_idx = routing.RegisterUnaryTransitCallback(lambda i: demands[manager.IndexToNode(i)])
     routing.AddDimensionWithVehicleCapacity(demand_idx, 0, list(capacities), True, 'Bags')
     bags_dim = routing.GetDimensionOrDie('Bags')
+
+    if has_bike and any(has_bike):
+        bike_idx = routing.RegisterUnaryTransitCallback(lambda i: int(bool(has_bike[manager.IndexToNode(i)])))
+        routing.AddDimension(bike_idx, 0, max_bike_families, True, 'Bikes')
 
     used_min = effective_min_stops(n - 1, v, min_stops)
     if used_min:
@@ -110,23 +118,33 @@ def build_routes(families, geocoded, drivers, allow_estimate=False, matrix_fn=No
     if unknown:
         raise LoadError(f'geocoded codes not in the workbook: {unknown}')
     demands = [0] + [int(bags_by_code[c]) for c in codes[1:]]
+    bikes_by_code = dict(zip(families['code'], families['bikes'])) if 'bikes' in families else {}
+    bikes = [0] + [int(bikes_by_code.get(c, 0)) for c in codes[1:]]
     capacities = list(drivers['capacity_bags'])
 
     matrix, estimated = build_matrix(stops, allow_estimate, matrix_fn)
     source = 'estimate' if estimated else 'osrm'
-    routes, dropped, used_min = solve(matrix, demands, capacities, **solve_kw)
+    routes, dropped, used_min = solve(matrix, demands, capacities, has_bike=[b > 0 for b in bikes], **solve_kw)
 
     rows, summary = [], []
     for k, (route, back_s) in enumerate(routes):
         did = drivers.at[k, 'driver_id']
         for order, (node, arrive_s, load_after) in enumerate(route, start=1):
             rows.append({'driver_id': did, 'stop': order, 'code': codes[node], 'bags': demands[node],
-                         'arrive_min': round(arrive_s / 60), 'time_source': source})
+                         'bikes': bikes[node], 'arrive_min': round(arrive_s / 60), 'time_source': source})
         summary.append({'driver_id': did, 'stops': len(route), 'bags': sum(demands[n] for n, _, _ in route),
+                        'bikes': sum(bikes[n] for n, _, _ in route),
                         'capacity_bags': capacities[k], 'route_min': round(back_s / 60)})
     max_cap = max(capacities)
-    dropped_out = [(codes[n], 'needs more bags than any car holds' if demands[n] > max_cap
-                    else 'did not fit in the available cars') for n in dropped]
+    too_many_bikes = sum(b > 0 for b in bikes) > len(capacities) * cfg.MAX_BIKE_FAMILIES_PER_ROUTE
+
+    def reason(n):
+        if demands[n] > max_cap:
+            return 'needs more bags than any car holds'
+        if bikes[n] and too_many_bikes:
+            return 'more bike families than cars'
+        return 'did not fit in the available cars'
+    dropped_out = [(codes[n], reason(n)) for n in dropped]
     return (pd.DataFrame(rows, columns=ROUTE_COLUMNS),
             pd.DataFrame(summary), dropped_out, used_min)
 
@@ -154,6 +172,8 @@ def main(argv=None):
     total_bags = int(summary['bags'].sum())
     print(f'drivers: {len(summary)}  stops routed: {len(routes)}  bags: {total_bags} of '
           f'{int(summary["capacity_bags"].sum())} capacity  min stops per driver: {used_min}')
+    bike_families = int((routes['bikes'] > 0).sum())
+    print(f'bike families routed: {bike_families} (max {cfg.MAX_BIKE_FAMILIES_PER_ROUTE} per route)')
     if (routes['time_source'] == 'estimate').any():
         print('TIMES ARE ESTIMATED (straight line), not OSRM road times')
     print(summary.to_string(index=False))
