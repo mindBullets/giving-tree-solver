@@ -14,6 +14,7 @@
 
 Usage: uv run python scripts/output_2026.py [workbook] [geocoded csv] [drivers file] [routes csv] [--allow-estimate]
 """
+import math
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -21,7 +22,9 @@ from urllib.parse import quote
 
 import folium
 import pandas as pd
+import qrcode
 from openpyxl.drawing.image import Image as XlImage
+from PIL import Image, ImageDraw, ImageFont
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.pagebreak import Break
 from openpyxl.worksheet.page import PageMargins
@@ -38,6 +41,7 @@ COLORS = ['red', 'blue', 'green', 'purple', 'orange', 'darkred', 'cadetblue', 'd
 STOP_COLUMNS = ['Stop', 'Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'Street', 'Unit',
                 'City', 'Zip', 'Bags', 'Bikes', 'Bag tags', 'Est. minutes after leaving', 'Notes']
 HEADING_ROWS = 2   # route line + driver write-in line at the top of each route tab
+ROW_PX = 20        # default Excel row height (15 pt) in pixels, for placing pictures below the QR codes
 FLAG_FILL = PatternFill('solid', fgColor='F4CCCC')   # light red: bag tag count differs from bags
 OSRM_NOTE = 'Drive times: OSRM road times (no traffic), plus {service} min at each door.'
 ESTIMATE_NOTE = ('Drive times are ESTIMATED from straight-line distance (OSRM was not used). '
@@ -161,10 +165,14 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
             for i, code in enumerate(table['Code']):
                 if code in flag_codes:
                     ws.cell(row=header_row + 1 + i, column=tag_col).fill = FLAG_FILL
+            pic_row = header_row + len(table) + 2
+            if links:
+                qr_png = qr_block(links)
+                ws.add_image(XlImage(BytesIO(qr_png)), f'A{pic_row}')
+                pic_row += math.ceil(Image.open(BytesIO(qr_png)).height / ROW_PX) + 1
             if did in images:
                 pic = XlImage(BytesIO(images[did]))
                 pic.width, pic.height = route_image.printed_size(images[did])   # sharper picture, printed size
-                pic_row = header_row + len(table) + 2
                 ws.add_image(pic, f'A{pic_row}')
                 ws.row_breaks.append(Break(id=pic_row - 1))   # picture starts its own page, never split
             ws.print_title_rows = f'{header_row}:{header_row}'   # repeat column headers on every page
@@ -179,6 +187,38 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                             and not str(c.value or '').startswith('http') and c.value != note), default=0)
                 ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), 40)
             set_print_setup(ws)
+
+
+def qr_image(url):
+    """QR code with every module the same whole number of pixels (sharp to scan), at least QR_CODE_PX wide.
+    Low error correction keeps long Maps links (~700 characters) at a lower density."""
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=4, box_size=1)   # 4 = standard quiet zone
+    qr.add_data(url)
+    qr.make(fit=True)
+    modules = qr.modules_count + 2 * qr.border
+    qr.box_size = math.ceil(cfg.QR_CODE_PX / modules)
+    return qr.make_image(fill_color='black', back_color='white').convert('RGB')
+
+
+def qr_block(links):
+    """One PNG: a QR code per Google Maps link, side by side, with a caption above and part labels below."""
+    gap, cap_h = 30, 34
+    font = ImageFont.load_default(size=16)
+    parts = len(links) > 1
+    codes = [qr_image(url) for url in links]
+    size = max(c.width for c in codes)
+    width = max(len(links) * size + (len(links) - 1) * gap, 420)
+    img = Image.new('RGB', (width, cap_h + size + (cap_h if parts else 0)), 'white')
+    draw = ImageDraw.Draw(img)
+    draw.text((0, 6), 'Scan with your phone camera to open the route in Google Maps', fill='black', font=font)
+    for i, code in enumerate(codes):
+        x = i * (size + gap)
+        img.paste(code, (x, cap_h))
+        if parts:
+            draw.text((x, cap_h + size + 6), f'Part {i + 1} of {len(links)}', fill='black', font=font)
+    out = BytesIO()
+    img.save(out, format='PNG')
+    return out.getvalue()
 
 
 def set_print_setup(ws):

@@ -2,6 +2,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
 import pytest
+import qrcode
 from openpyxl import load_workbook
 
 import config_2026 as cfg
@@ -374,17 +375,54 @@ def test_route_images_only_for_drivers_with_stops(fake):
     assert list(images) == ['D-1'] and labels == [['1 T-2', '2 T-1']]   # stop number + code, no names
 
 
+def picture_row_0(links):
+    """0-based row of the route picture: QR block starts on row 9 (0-based 8), then its rows, then a blank row."""
+    return 8 + -(-Image.open(BytesIO(o.qr_block(links))).height // o.ROW_PX) + 1
+
+
+def test_qr_codes_are_sharp_and_big_enough():
+    for n in (50, 700):   # short and real-length Maps links
+        code = o.qr_image('https://www.google.com/maps/dir/?api=1&x=' + 'a' * n)
+        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=4)
+        qr.add_data('https://www.google.com/maps/dir/?api=1&x=' + 'a' * n)
+        qr.make(fit=True)
+        modules = qr.modules_count + 8
+        assert code.width >= cfg.QR_CODE_PX and code.width % modules == 0   # whole pixels per square
+
+
+def test_qr_block_one_code_per_link_with_part_labels():
+    url = 'https://www.google.com/maps/dir/?api=1&a'
+    one = Image.open(BytesIO(o.qr_block([url])))
+    two = Image.open(BytesIO(o.qr_block([url, url])))
+    size = o.qr_image(url).width
+    assert one.height == 34 + size
+    assert two.width == max(2 * size + 30, 420) and two.height == 34 + size + 34   # part labels below
+
+
+def test_qr_code_holds_the_maps_link():
+    url = 'https://www.google.com/maps/dir/?api=1&origin=1%20Notre%20Dame%20Ave'
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=4)
+    qr.add_data(url)
+    qr.make(fit=True)
+    expected = o.qr_image(url)
+    block = Image.open(BytesIO(o.qr_block([url]))).convert('RGB')
+    assert block.crop((0, 34, expected.width, 34 + expected.height)).tobytes() == expected.tobytes()
+    small = qr.make_image().convert('RGB').resize(expected.size, Image.NEAREST)   # same modules, scaled up
+    assert small.tobytes() == expected.tobytes()
+
+
 def test_route_picture_sits_below_stop_list(tmp_path, fake):
     families, routes, drivers, geocoded = fake
     images = o.build_route_images(routes, geocoded, drivers)
     p = tmp_path / 'r.xlsx'
     o.write_workbook(p, *o.build_tables(families, routes, drivers), images=images)
     wb = load_workbook(p)
-    pics = wb['D-1']._images
-    assert len(pics) == 1 and len(wb['D-2']._images) == 0
-    # 2 heading rows, link row 3, blank, header on row 5, 2 stops on rows 6-7, blank, picture at row 9 (0-based 8)
-    assert pics[0].anchor._from.row == 8 and pics[0].anchor._from.col == 0
-    ext = pics[0].anchor.ext   # shown size in EMU (9525 per pixel); reloading resets .width to picture pixels
+    qr, pic = wb['D-1']._images
+    assert len(wb['D-2']._images) == 0                    # no stops: no QR code, no picture
+    # 2 heading rows, link row 3, blank, header on row 5, 2 stops on rows 6-7, blank, QR codes at row 9 (0-based 8)
+    assert qr.anchor._from.row == 8 and qr.anchor._from.col == 0
+    assert pic.anchor._from.row == picture_row_0([wb['D-1']['A3'].hyperlink.target]) and pic.anchor._from.col == 0
+    ext = pic.anchor.ext   # shown size in EMU (9525 per pixel); reloading resets .width to picture pixels
     assert (ext.width // 9525, ext.height // 9525) == route_image.printed_size(images['D-1'])
 
 
@@ -400,7 +438,7 @@ def test_every_tab_prints_letter_landscape_one_page_wide(tmp_path, fake):
         assert ws.sheet_properties.pageSetUpPr.fitToPage and int(ps.fitToWidth) == 1 and int(ps.fitToHeight) == 0
     d1 = wb['D-1']
     assert d1.print_title_rows == '$5:$5'                 # stop-list header repeats on each page
-    assert [b.id for b in d1.row_breaks.brk] == [8]       # page break just above the picture (row 9)
+    assert [b.id for b in d1.row_breaks.brk] == [picture_row_0([d1['A3'].hyperlink.target])]   # page break just above the picture
     assert not wb['D-2'].row_breaks.brk                   # no picture, no break
 
 

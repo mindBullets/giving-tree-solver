@@ -67,6 +67,9 @@ MAP_TILES_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Stre
 # route's long side; the long side prints at 720 px (about 7.5 in at 96 dpi). The picture itself is
 # made up to MAX_SCALE times bigger so the route fills the frame and prints sharp.
 # Tiles are the same Esri street map as the check map.
+# QR code of each Google Maps link, printed on page 1 of the driver tab. Minimum width; the real size is
+# rounded up so every square is whole pixels (a 700-character link prints about 3 in square).
+QR_CODE_PX = 240
 ROUTE_IMAGE_LONG_PX = 720
 ROUTE_IMAGE_MARGIN_PX = 30     # space between the route's outer edge and the picture edge
 ROUTE_IMAGE_MAX_SCALE = 2
