@@ -19,7 +19,7 @@ INTERPOLATED_PLACE_RANK = 28
 STATE = 'CA'
 COUNTRY = 'USA'
 
-LOADER_INPUT = 'data/Giving Tree 2026 tabular 23Nov.xlsx'
+LOADER_INPUT = 'data/Giving Tree 2026 tabular 09Dec.xlsx'
 GEOCODED_OUTPUT = 'data/families-2026-geocoded.csv'
 
 # Road routing (OSRM: drive times between stops and road paths for the map, no traffic).
