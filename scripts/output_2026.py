@@ -23,6 +23,8 @@ import folium
 import pandas as pd
 from openpyxl.drawing.image import Image as XlImage
 from openpyxl.styles import Font, PatternFill
+from openpyxl.worksheet.pagebreak import Break
+from openpyxl.worksheet.page import PageMargins
 
 import config_2026 as cfg
 import route_image
@@ -162,7 +164,10 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
             if did in images:
                 pic = XlImage(BytesIO(images[did]))
                 pic.width, pic.height = route_image.printed_size(images[did])   # sharper picture, printed size
-                ws.add_image(pic, f'A{header_row + len(table) + 2}')
+                pic_row = header_row + len(table) + 2
+                ws.add_image(pic, f'A{pic_row}')
+                ws.row_breaks.append(Break(id=pic_row - 1))   # picture starts its own page, never split
+            ws.print_title_rows = f'{header_row}:{header_row}'   # repeat column headers on every page
         pickups.to_excel(xw, sheet_name='Pickups', index=False)
         if len(not_routed):
             not_routed.to_excel(xw, sheet_name='Not routed', index=False)
@@ -173,6 +178,18 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 width = max((len(str(c.value or '')) for c in col if c.row > skip
                             and not str(c.value or '').startswith('http') and c.value != note), default=0)
                 ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), 40)
+            set_print_setup(ws)
+
+
+def set_print_setup(ws):
+    """US Letter, landscape, narrow margins, all columns on one page width (as many pages tall as needed)."""
+    ws.page_setup.paperSize = ws.PAPERSIZE_LETTER
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0          # 0 = no limit on pages tall
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_margins = PageMargins(left=0.25, right=0.25, top=0.5, bottom=0.5, header=0.3, footer=0.3)
+    ws.print_options.horizontalCentered = True
 
 
 def _link(cell, url, text):

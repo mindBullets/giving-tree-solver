@@ -388,6 +388,22 @@ def test_route_picture_sits_below_stop_list(tmp_path, fake):
     assert (ext.width // 9525, ext.height // 9525) == route_image.printed_size(images['D-1'])
 
 
+def test_every_tab_prints_letter_landscape_one_page_wide(tmp_path, fake):
+    families, routes, drivers, geocoded = fake
+    images = o.build_route_images(routes, geocoded, drivers)
+    p = tmp_path / 'r.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers), images=images)
+    wb = load_workbook(p)
+    for ws in wb.worksheets:
+        ps = ws.page_setup
+        assert int(ps.paperSize) == int(ws.PAPERSIZE_LETTER) and ps.orientation == 'landscape'
+        assert ws.sheet_properties.pageSetUpPr.fitToPage and int(ps.fitToWidth) == 1 and int(ps.fitToHeight) == 0
+    d1 = wb['D-1']
+    assert d1.print_title_rows == '$5:$5'                 # stop-list header repeats on each page
+    assert [b.id for b in d1.row_breaks.brk] == [8]       # page break just above the picture (row 9)
+    assert not wb['D-2'].row_breaks.brk                   # no picture, no break
+
+
 def test_main_tiles_down_warns_and_still_writes(tmp_path, fake, monkeypatch, capsys):
     monkeypatch.setattr(staticmap.StaticMap, 'get', lambda self, url, **kw: tiles_down(url, **kw))
     test_main_end_to_end(tmp_path, fake)
