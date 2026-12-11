@@ -25,8 +25,8 @@ import folium
 import pandas as pd
 import qrcode
 from openpyxl.drawing.image import Image as XlImage
-from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
-from openpyxl.drawing.xdr import XDRPositiveSize2D
+from openpyxl.drawing.spreadsheet_drawing import AbsoluteAnchor
+from openpyxl.drawing.xdr import XDRPoint2D, XDRPositiveSize2D
 from openpyxl.utils.units import pixels_to_EMU
 from openpyxl.worksheet.pagebreak import Break
 from PIL import Image, ImageDraw, ImageFont
@@ -48,11 +48,14 @@ STOP_COLUMNS = ['Stop', 'Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'S
 HEADING_ROWS = 1   # route id + driver write-in line at the top of each route tab
 CONTACT_PT = 18    # contact lines under the stop list
 GRID = Border(*(Side(style='thin', color='808080'),) * 4)   # grid lines around stop-list cells (printed)
+DEFAULT_ROW_PT = 15   # Excel's default row height
+EMU_PER_PT = 12700    # drawing units per point
 DEFAULT_PT = 11       # Excel's default font size; column widths are counted in its characters
 LINE_HEIGHT = 1.35    # row height per line of text, in points per point of font size
 QR_CAPTION_PX = 22    # QR caption text height (same as the map labels)
 NOTES_WIDTH = 40      # widest a column gets in the other tabs (characters)
-PAGE_W_PX = 10.5 * 96         # printable width, Letter landscape with 0.25 in side margins (96 px per inch)
+PAGE_W_PX = 10.5 * 96 * 0.88  # printable width, Letter landscape with 0.25 in side margins (96 px per inch);
+                              # 12% slack: Excel prints columns wider than their on-screen pixel width
 PAGE_H_PT = 7.5 * 72 * 0.97   # printable height (0.5 in top/bottom margins) in points, with a little slack
 PICTURE_GAP_PX = 30   # space between the QR codes and the route picture beside them
 FLAG_FILL = PatternFill('solid', fgColor='F4CCCC')   # light red: bag tag count differs from bags
@@ -206,7 +209,6 @@ def fit_box(size, max_w, max_h):
 def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driver, note='',
                    images=None, flag_codes=(), contact=''):
     images = images or {}
-    pictures = {}   # route tab -> (picture, row, left edge in px)
     scales = {}   # route tab -> print scale (route tabs set their own widths and scale)
     n_links = max((len(v) for v in links_by_driver.values()), default=0)
     with pd.ExcelWriter(path, engine='openpyxl') as xw:
@@ -235,6 +237,8 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 _link(ws.cell(row=HEADING_ROWS + 1 + i, column=1), url,
                       'Google Maps route' + (f' part {i + 1} of {len(links)}' if len(links) > 1 else ''))
             header_row = HEADING_ROWS + len(links) + 2          # Excel rows count from 1
+            for r in range(HEADING_ROWS + 1, header_row):        # link row(s) and the blank row: fixed height,
+                ws.row_dimensions[r].height = DEFAULT_ROW_PT      # so the map's position can be worked out
             for name_ in cfg.ROUTE_TAB_HIDDEN_COLUMNS:   # kept in the file, just not shown or printed
                 ws.column_dimensions[get_column_letter(STOP_COLUMNS.index(name_) + 1)].hidden = True
             for col_name, chars in lay['chars'].items():
@@ -279,7 +283,10 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 pic.width, pic.height = fit_box(route_image.printed_size(images[did]),
                                                 PAGE_W_PX / lay['scale'] - left - 10,
                                                 PAGE_H_PT * 4 / 3 / lay['scale'] - 10)
-                pictures[name] = (pic, back_row, left)
+                top_pt = sum(ws.row_dimensions[r].height or DEFAULT_ROW_PT for r in range(1, back_row))
+                pic.anchor = AbsoluteAnchor(pos=XDRPoint2D(pixels_to_EMU(left), int(top_pt * EMU_PER_PT)),
+                                            ext=XDRPositiveSize2D(pixels_to_EMU(pic.width), pixels_to_EMU(pic.height)))
+                ws.add_image(pic)   # placed by position, not by column, so column widths can't push it off the page
         pickups.to_excel(xw, sheet_name='Pickups', index=False)
         if len(not_routed):
             not_routed.to_excel(xw, sheet_name='Not routed', index=False)
@@ -290,12 +297,6 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                     width = max((len(str(c.value or '')) for c in col
                                  if not str(c.value or '').startswith('http') and c.value != note), default=0)
                     ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), NOTES_WIDTH)
-            if ws.title in pictures:   # exactly left_px from the left edge, not snapped to a column
-                pic, row, left_px = pictures[ws.title]
-                col, off = column_at(ws, left_px)
-                pic.anchor = OneCellAnchor(_from=AnchorMarker(col=col - 1, colOff=pixels_to_EMU(off), row=row - 1),
-                                           ext=XDRPositiveSize2D(pixels_to_EMU(pic.width), pixels_to_EMU(pic.height)))
-                ws.add_image(pic)
             set_print_setup(ws, scale=scales.get(ws.title))
 
 
@@ -357,19 +358,6 @@ def qr_block(links):
 def column_px(width):
     """Excel column width (characters of the default font) in screen pixels."""
     return int(width * 7 + 5)
-
-
-def column_at(ws, px):
-    """(1-based column holding the point px from the sheet's left edge, px offset inside that column).
-    Hidden columns take no space."""
-    col, left = 1, 0
-    while True:
-        dim = ws.column_dimensions[get_column_letter(col)]
-        w = 0 if dim.hidden else column_px(dim.width or 8.43)
-        if left + w > px:
-            return col, px - left
-        left += w
-        col += 1
 
 
 def set_print_setup(ws, scale=None):

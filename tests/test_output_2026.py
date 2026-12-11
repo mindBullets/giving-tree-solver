@@ -452,14 +452,16 @@ def test_qr_codes_and_map_print_on_the_back(tmp_path, fake):
     o.write_workbook(p, *o.build_tables(families, routes, drivers), images=images, contact='Text Test\nwhen done')
     wb = load_workbook(p)
     ws = wb['D-1']
-    qr, pic = ws._images
+    pic = next(i for i in ws._images if hasattr(i.anchor, 'pos'))       # map: placed by position
+    qr = next(i for i in ws._images if i is not pic)
     assert len(wb['D-2']._images) == 0                    # no stops: no QR code, no picture
     # route line 1, link 2, blank, header 4, stops 5-6, contact 7, back of the page from row 8 (0-based 7)
     assert [b.id for b in ws.row_breaks.brk] == [7]       # page break after the contact row
     assert qr.anchor._from.row == 7 and qr.anchor._from.col == 0
     qr_px = Image.open(BytesIO(o.qr_block([ws['A2'].hyperlink.target]))).width
-    col, off = o.column_at(ws, qr_px + o.PICTURE_GAP_PX)   # beside the QR codes; hidden columns take no space
-    assert pic.anchor._from.row == 7 and pic.anchor._from.col + 1 == col and pic.anchor._from.colOff == off * 9525
+    top_pt = sum(ws.row_dimensions[r].height for r in range(1, 8))   # rows above the back of the page
+    assert pic.anchor.pos.x == (qr_px + o.PICTURE_GAP_PX) * 9525      # beside the QR codes, by position
+    assert pic.anchor.pos.y == int(top_pt * 12700)                    # same top as the QR codes
     w, h = pic.anchor.ext.width // 9525, pic.anchor.ext.height // 9525   # shown size (EMU, 9525 per pixel)
     pw, ph = route_image.printed_size(images['D-1'])
     assert abs(w / h - pw / ph) < 0.01                    # same shape, sized to the back page
@@ -471,7 +473,7 @@ def test_route_tab_text_as_big_as_the_front_page_allows(fake):
     families, routes, drivers, _ = fake
     table = o.build_tables(families, routes, drivers)[1]['D-1']
     lay = o.route_tab_layout(table, 1, '')
-    assert lay['pt'] == cfg.ROUTE_TAB_FONT_PT and lay['scale'] == 1   # 2 short stops: full size
+    assert lay['pt'] == cfg.ROUTE_TAB_FONT_PT and lay['printed_pt'] >= 14   # 2 short stops: about full size
     long_table = pd.concat([table] * 15, ignore_index=True)           # 30 stops: must shrink to fit
     big = o.route_tab_layout(long_table, 1, '')
     assert big['printed_pt'] < cfg.ROUTE_TAB_FONT_PT
