@@ -137,7 +137,8 @@ def main():
 
     args = [str(workbook), str(geocoded), str(cars), str(routes_csv)]
     solve_2026.main(args)
-    output_2026.main(args, out_workbook=str(OUT / 'demo-routes.xlsx'), out_map=str(OUT / 'demo-map.html'))
+    output_2026.main(args, out_workbook=str(OUT / 'demo-routes.xlsx'), out_map=str(OUT / 'demo-map.html'),
+                       contact_file=None)   # no real contact line in the portfolio demo
 
     routes = pd.read_csv(routes_csv, dtype={'code': str, 'driver_id': str})
     drivers, _ = load_drivers(cars)

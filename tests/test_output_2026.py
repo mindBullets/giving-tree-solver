@@ -120,6 +120,29 @@ def test_route_tab_heading_for_matching_a_driver_on_the_night(tmp_path, fake):
     assert list(summary.columns[:2]) == ['Route', 'Driver'] and 'Car holds (bags)' in summary.columns
 
 
+def test_contact_line_far_right_of_driver_row(tmp_path, fake):
+    families, routes, drivers, _ = fake
+    p = tmp_path / 'r.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers), contact='For questions text Test Person')
+    ws = load_workbook(p)['D-1']
+    last = ws.cell(row=2, column=len(o.STOP_COLUMNS))
+    assert last.value == 'For questions text Test Person' and last.alignment.horizontal == 'right'
+    assert ws['A2'].value.startswith('Driver:')                     # same row, height unchanged
+    assert ws.print_title_rows == '$5:$5'                           # stop list did not move
+
+
+def test_no_contact_line_without_file(tmp_path, fake):
+    families, routes, drivers, _ = fake
+    p = tmp_path / 'r.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers),
+                     contact=o.read_contact_line(tmp_path / 'missing.txt'))
+    ws = load_workbook(p)['D-1']
+    assert ws.cell(row=2, column=len(o.STOP_COLUMNS)).value is None
+    f = tmp_path / 'contact.txt'
+    f.write_text('\n  Call Test Person  \n', encoding='utf-8')
+    assert o.read_contact_line(f) == 'Call Test Person'
+
+
 def test_no_not_routed_tab_when_all_routed(tmp_path, fake):
     families, routes, drivers, _ = fake
     families = families[families['code'] != 'T-4']

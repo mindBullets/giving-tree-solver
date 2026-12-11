@@ -25,7 +25,7 @@ import pandas as pd
 import qrcode
 from openpyxl.drawing.image import Image as XlImage
 from PIL import Image, ImageDraw, ImageFont
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.pagebreak import Break
 from openpyxl.worksheet.page import PageMargins
 
@@ -134,8 +134,16 @@ def bag_tag_check(families, routes):
     return mismatches, untagged
 
 
+def read_contact_line(path):
+    """First non-blank line of the contact file, or '' if there is no file."""
+    if not path or not Path(path).exists():
+        return ''
+    lines = [l.strip() for l in Path(path).read_text(encoding='utf-8-sig').splitlines()]
+    return next((l for l in lines if l), '')
+
+
 def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driver, note='',
-                   images=None, flag_codes=()):
+                   images=None, flag_codes=(), contact=''):
     images = images or {}
     n_links = max((len(v) for v in links_by_driver.values()), default=0)
     with pd.ExcelWriter(path, engine='openpyxl') as xw:
@@ -157,6 +165,10 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
             ws = xw.sheets[name]
             for i, text in enumerate(heading[did]):
                 ws.cell(row=1 + i, column=1, value=text).font = Font(bold=True, size=14)
+            if contact:   # far right of the Driver/Phone row; right-aligned text spills left into empty cells
+                c = ws.cell(row=2, column=len(table.columns), value=contact)
+                c.font = Font(bold=True, size=12)   # 14 pt would touch the Driver/Phone line on narrow routes
+                c.alignment = Alignment(horizontal='right')
             for i, url in enumerate(links):
                 _link(ws.cell(row=HEADING_ROWS + 1 + i, column=1), url,
                       'Google Maps route' + (f' part {i + 1} of {len(links)}' if len(links) > 1 else ''))
@@ -310,8 +322,10 @@ def save_pictures(folder, images):
         (folder / f'{did}.png').write_bytes(png)
 
 
-def main(argv=None, out_workbook=cfg.OUTPUT_WORKBOOK, out_map=cfg.OUTPUT_MAP, out_pictures=None):
-    """out_pictures: folder to also save each route picture as <route>.png (the web page shows them)."""
+def main(argv=None, out_workbook=cfg.OUTPUT_WORKBOOK, out_map=cfg.OUTPUT_MAP, out_pictures=None,
+         contact_file=cfg.CONTACT_LINE_FILE):
+    """out_pictures: folder to also save each route picture as <route>.png (the web page shows them).
+    contact_file: text file holding the contact line for route tabs (None = no line)."""
     argv, allow_estimate = split_flag(sys.argv[1:] if argv is None else argv)
     p = argv + [None] * (4 - len(argv))
     workbook, geocoded_path = p[0] or cfg.LOADER_INPUT, p[1] or cfg.GEOCODED_OUTPUT
@@ -339,7 +353,8 @@ def main(argv=None, out_workbook=cfg.OUTPUT_WORKBOOK, out_map=cfg.OUTPUT_MAP, ou
         images = {}
         print(f'WARNING: route pictures left out of the driver tabs (map tiles failed: {e})')
     write_workbook(out_workbook, summary, per_driver, pickups, not_routed, links, note,
-                   images=images, flag_codes={c for c, _, _ in mismatches})
+                   images=images, flag_codes={c for c, _, _ in mismatches},
+                   contact=read_contact_line(contact_file))
     if out_pictures:
         save_pictures(out_pictures, images)
     try:
