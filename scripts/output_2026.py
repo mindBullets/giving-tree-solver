@@ -24,8 +24,11 @@ import folium
 import pandas as pd
 import qrcode
 from openpyxl.drawing.image import Image as XlImage
+from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+from openpyxl.drawing.xdr import XDRPositiveSize2D
+from openpyxl.utils.units import pixels_to_EMU
 from PIL import Image, ImageDraw, ImageFont
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.page import PageMargins
 
@@ -42,6 +45,10 @@ STOP_COLUMNS = ['Stop', 'Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'S
                 'City', 'Zip', 'Bags', 'Bikes', 'Bag tags', 'Est. minutes after leaving', 'Notes']
 HEADING_ROWS = 1   # route id + driver write-in line at the top of each route tab
 CONTACT_PT = 16    # contact lines under the stop list
+GRID = Border(*(Side(style='thin', color='808080'),) * 4)   # grid lines around stop-list cells (printed)
+DEFAULT_PT = 11       # Excel's default font size; column widths are counted in its characters
+LINE_HEIGHT = 1.35    # row height per line of text, in points per point of font size
+QR_CAPTION_PX = 22    # QR caption text height (same as the map labels)
 NOTES_WIDTH = 40      # widest a column gets (characters); longer Notes wrap
 PICTURE_GAP_PX = 30   # space between the QR codes and the route picture beside them
 FLAG_FILL = PatternFill('solid', fgColor='F4CCCC')   # light red: bag tag count differs from bags
@@ -152,6 +159,7 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                    images=None, flag_codes=(), contact=''):
     images = images or {}
     pictures = {}   # route tab -> (picture, row, left edge in px)
+    first_table_row = {}   # route tab -> stop-list header row; rows above it don't set column widths
     n_links = max((len(v) for v in links_by_driver.values()), default=0)
     with pd.ExcelWriter(path, engine='openpyxl') as xw:
         summary.to_excel(xw, sheet_name='Summary', index=False)
@@ -171,7 +179,7 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
             table.to_excel(xw, sheet_name=name, index=False, startrow=HEADING_ROWS + len(links) + 1)
             ws = xw.sheets[name]
             for i, text in enumerate(heading[did]):
-                ws.cell(row=1 + i, column=1, value=text).font = Font(bold=True, size=14)
+                ws.cell(row=1 + i, column=1, value=text).font = Font(bold=True, size=cfg.ROUTE_TAB_FONT_PT + 2)
             for i, url in enumerate(links):
                 _link(ws.cell(row=HEADING_ROWS + 1 + i, column=1), url,
                       'Google Maps route' + (f' part {i + 1} of {len(links)}' if len(links) > 1 else ''))
@@ -179,13 +187,19 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
             tag_col = STOP_COLUMNS.index('Bag tags') + 1
             for name_ in cfg.ROUTE_TAB_HIDDEN_COLUMNS:   # kept in the file, just not shown or printed
                 ws.column_dimensions[get_column_letter(STOP_COLUMNS.index(name_) + 1)].hidden = True
-            notes_col = STOP_COLUMNS.index('Notes') + 1
+            pt = cfg.ROUTE_TAB_FONT_PT   # stop list text size, chosen for older readers (see config)
+            for c in range(1, len(table.columns) + 1):
+                ws.cell(row=header_row, column=c).font = Font(bold=True, size=pt)
+                ws.cell(row=header_row, column=c).border = GRID
+            ws.row_dimensions[header_row].height = pt * LINE_HEIGHT
             for i, text in enumerate(table['Notes']):   # Notes can be several lines: wrap, row grows to fit
-                cell = ws.cell(row=header_row + 1 + i, column=notes_col)
-                cell.alignment = Alignment(wrap_text=True, vertical='top')
+                for c in range(1, len(table.columns) + 1):
+                    cell = ws.cell(row=header_row + 1 + i, column=c)
+                    cell.font = Font(size=pt)
+                    cell.border = GRID
+                    cell.alignment = Alignment(wrap_text=True, vertical='top')
                 n = sum(max(1, math.ceil(len(l) / (NOTES_WIDTH - 2))) for l in str(text or '').split('\n'))
-                if n > 1:
-                    ws.row_dimensions[header_row + 1 + i].height = 15 * n
+                ws.row_dimensions[header_row + 1 + i].height = pt * LINE_HEIGHT * n
             for i, code in enumerate(table['Code']):
                 if code in flag_codes:
                     ws.cell(row=header_row + 1 + i, column=tag_col).fill = FLAG_FILL
@@ -209,19 +223,25 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 pic.width, pic.height = route_image.printed_size(images[did])   # sharper picture, printed size
                 pictures[name] = (pic, pic_row, qr_width + PICTURE_GAP_PX if qr_width else 0)
             ws.print_title_rows = f'{header_row}:{header_row}'   # repeat column headers on every page
+            first_table_row[name] = header_row
         pickups.to_excel(xw, sheet_name='Pickups', index=False)
         if len(not_routed):
             not_routed.to_excel(xw, sheet_name='Not routed', index=False)
         route_tabs = {str(did)[:31] for did in per_driver}
         for ws in xw.book.worksheets:
-            skip = HEADING_ROWS if ws.title in route_tabs else 0   # long heading lines spill over, don't widen
+            route_tab = ws.title in route_tabs
+            skip = first_table_row[ws.title] - 1 if route_tab else 0   # heading and link spill over, don't widen
+            grow = cfg.ROUTE_TAB_FONT_PT / DEFAULT_PT if route_tab else 1   # bigger text needs wider columns
             for col in ws.columns:
                 width = max((max(len(l) for l in str(c.value or '').split('\n')) for c in col if c.row > skip
                             and not str(c.value or '').startswith('http') and c.value not in (note, contact)), default=0)
-                ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), NOTES_WIDTH)
-            if ws.title in pictures:
+                ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), NOTES_WIDTH) * grow
+            if ws.title in pictures:   # exactly left_px from the left edge, not snapped to a column
                 pic, row, left_px = pictures[ws.title]
-                ws.add_image(pic, f'{get_column_letter(column_at(ws, left_px))}{row}')
+                col, off = column_at(ws, left_px)
+                pic.anchor = OneCellAnchor(_from=AnchorMarker(col=col - 1, colOff=pixels_to_EMU(off), row=row - 1),
+                                           ext=XDRPositiveSize2D(pixels_to_EMU(pic.width), pixels_to_EMU(pic.height)))
+                ws.add_image(pic)
             set_print_setup(ws, one_page_tall=ws.title in route_tabs)
 
 
@@ -238,15 +258,18 @@ def qr_image(url):
 
 def qr_block(links):
     """One PNG: a QR code per Google Maps link, side by side, with a caption above and part labels below."""
-    gap, cap_h = 30, 34
-    font = ImageFont.load_default(size=16)
+    gap, cap_h = 30, 2 * QR_CAPTION_PX + 18
+    font = ImageFont.load_default(size=QR_CAPTION_PX)
     parts = len(links) > 1
     codes = [qr_image(url) for url in links]
     size = max(c.width for c in codes)
-    width = max(len(links) * size + (len(links) - 1) * gap, 420)
+    caption = 'Scan with your phone camera\nto open the route in Google Maps'
+    text_w = math.ceil(max(font.getlength(l) for l in caption.split('\n')))
+    width = max(len(links) * size + (len(links) - 1) * gap, 420, text_w)
     img = Image.new('RGB', (width, cap_h + size + (cap_h if parts else 0)), 'white')
     draw = ImageDraw.Draw(img)
-    draw.text((0, 6), 'Scan with your phone camera to open the route in Google Maps', fill='black', font=font)
+    draw.multiline_text((0, 4), caption, fill='black',
+                        font=font, spacing=6)
     for i, code in enumerate(codes):
         x = i * (size + gap)
         img.paste(code, (x, cap_h))
@@ -263,13 +286,16 @@ def column_px(width):
 
 
 def column_at(ws, px):
-    """1-based index of the first column whose left edge is at or past px from the sheet's left edge."""
+    """(1-based column holding the point px from the sheet's left edge, px offset inside that column).
+    Hidden columns take no space."""
     col, left = 1, 0
-    while left < px:
+    while True:
         dim = ws.column_dimensions[get_column_letter(col)]
-        left += 0 if dim.hidden else column_px(dim.width or 8.43)
+        w = 0 if dim.hidden else column_px(dim.width or 8.43)
+        if left + w > px:
+            return col, px - left
+        left += w
         col += 1
-    return col
 
 
 def set_print_setup(ws, one_page_tall=False):

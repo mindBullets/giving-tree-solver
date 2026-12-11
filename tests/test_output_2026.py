@@ -417,8 +417,9 @@ def test_qr_block_one_code_per_link_with_part_labels():
     one = Image.open(BytesIO(o.qr_block([url])))
     two = Image.open(BytesIO(o.qr_block([url, url])))
     size = o.qr_image(url).width
-    assert one.height == 34 + size
-    assert two.width == max(2 * size + 30, 420) and two.height == 34 + size + 34   # part labels below
+    cap = 2 * o.QR_CAPTION_PX + 18                   # two caption lines above the codes
+    assert one.height == cap + size
+    assert two.width >= max(2 * size + 30, 420) and two.height == cap + size + cap   # part labels below
 
 
 def test_qr_code_holds_the_maps_link():
@@ -428,7 +429,8 @@ def test_qr_code_holds_the_maps_link():
     qr.make(fit=True)
     expected = o.qr_image(url)
     block = Image.open(BytesIO(o.qr_block([url]))).convert('RGB')
-    assert block.crop((0, 34, expected.width, 34 + expected.height)).tobytes() == expected.tobytes()
+    cap = 2 * o.QR_CAPTION_PX + 18
+    assert block.crop((0, cap, expected.width, cap + expected.height)).tobytes() == expected.tobytes()
     small = qr.make_image().convert('RGB').resize(expected.size, Image.NEAREST)   # same modules, scaled up
     assert small.tobytes() == expected.tobytes()
 
@@ -445,7 +447,8 @@ def test_route_picture_sits_beside_qr_codes(tmp_path, fake):
     assert qr.anchor._from.row == 7 and qr.anchor._from.col == 0
     qr_px = Image.open(BytesIO(o.qr_block([wb['D-1']['A2'].hyperlink.target]))).width
     # same row as the QR codes, in the first column past them (hidden columns take no space)
-    assert pic.anchor._from.row == 7 and pic.anchor._from.col + 1 == o.column_at(wb['D-1'], qr_px + o.PICTURE_GAP_PX)
+    col, off = o.column_at(wb['D-1'], qr_px + o.PICTURE_GAP_PX)
+    assert pic.anchor._from.row == 7 and pic.anchor._from.col + 1 == col and pic.anchor._from.colOff == off * 9525
     ext = pic.anchor.ext   # shown size in EMU (9525 per pixel); reloading resets .width to picture pixels
     assert (ext.width // 9525, ext.height // 9525) == route_image.printed_size(images['D-1'])
 

@@ -62,6 +62,10 @@ CONTACT_LINE_FILE = 'data/contact-line.txt'
 # Stop-list columns hidden in route tabs (kept in the file; unhide in Excel to see them). Decided 2026-12-10:
 # Parent 2 / Phone 2 move into Notes; bags go out in one bundle; minutes ignore traffic.
 ROUTE_TAB_HIDDEN_COLUMNS = ['Parent 2', 'Phone 2', 'Bags', 'Bikes', 'Bag tags', 'Est. minutes after leaving']
+# Stop-list text size in route tabs (the Route/Driver line is 2 pt bigger). Drivers can be 60-70 and read in
+# a dark car: aim for capital letters covering 16 arcmin (minimum) to 20-22 (preferred) at ~60 cm, i.e.
+# about 12 pt (min) to 17 pt (preferred) on paper, after Excel shrinks the page to fit.
+ROUTE_TAB_FONT_PT = 16   # prints ~14-14.5 pt (~18 arcmin at 60 cm); bigger only shrinks back (page width), checked 2026-12-10
 # Google Maps directions links: 9 stops between start and end fit in one link in the app and on
 # desktop (mobile browsers without the app allow only 3). Longer routes are split into more links.
 MAPS_MAX_WAYPOINTS = 9
