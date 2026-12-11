@@ -278,8 +278,9 @@ def test_route_image_is_png_printed_at_4_by_3():
     data = route_image.route_image(line, [(37.54, -122.25, '1 T-2')], 'darkpurple')
     w, h = png_size(data)
     assert Image.open(BytesIO(data)).format == 'PNG'
-    assert route_image.printed_size(data) == (720, 540)        # this route is wider than tall
-    assert abs(w / h - 4 / 3) < 0.01 and 720 <= w <= 720 * cfg.ROUTE_IMAGE_MAX_SCALE
+    assert route_image.printed_size(data) == (640, 480)        # wider than tall, capped at 480 px tall
+    assert abs(w / h - 4 / 3) < 0.01 and 640 <= w <= 640 * cfg.ROUTE_IMAGE_MAX_SCALE
+    assert route_image.display_size(720, landscape=False) == (360, 480)   # tall routes: same height cap
 
 
 def route_extent_px(points, zoom):
@@ -401,11 +402,6 @@ def test_route_images_only_for_drivers_with_stops(fake):
     assert list(images) == ['D-1'] and labels == [['1 T-2', '2 T-1']]   # stop number + code, no names
 
 
-def picture_row_0(links):
-    """0-based row of the route picture: QR block starts on row 9 (0-based 8), then its rows, then a blank row."""
-    return 8 + -(-Image.open(BytesIO(o.qr_block(links))).height // o.ROW_PX) + 1
-
-
 def test_qr_codes_are_sharp_and_big_enough():
     for n in (50, 700):   # short and real-length Maps links
         code = o.qr_image('https://www.google.com/maps/dir/?api=1&x=' + 'a' * n)
@@ -437,7 +433,7 @@ def test_qr_code_holds_the_maps_link():
     assert small.tobytes() == expected.tobytes()
 
 
-def test_route_picture_sits_below_stop_list(tmp_path, fake):
+def test_route_picture_sits_beside_qr_codes(tmp_path, fake):
     families, routes, drivers, geocoded = fake
     images = o.build_route_images(routes, geocoded, drivers)
     p = tmp_path / 'r.xlsx'
@@ -447,7 +443,11 @@ def test_route_picture_sits_below_stop_list(tmp_path, fake):
     assert len(wb['D-2']._images) == 0                    # no stops: no QR code, no picture
     # 2 heading rows, link row 3, blank, header on row 5, 2 stops on rows 6-7, blank, QR codes at row 9 (0-based 8)
     assert qr.anchor._from.row == 8 and qr.anchor._from.col == 0
-    assert pic.anchor._from.row == picture_row_0([wb['D-1']['A3'].hyperlink.target]) and pic.anchor._from.col == 0
+    qr_px = Image.open(BytesIO(o.qr_block([wb['D-1']['A3'].hyperlink.target]))).width
+    col = pic.anchor._from.col                            # 0-based; same row as the QR codes, just right of them
+    left = sum(o.column_px(wb['D-1'].column_dimensions[get_column_letter(c + 1)].width) for c in range(col))
+    prev = left - o.column_px(wb['D-1'].column_dimensions[get_column_letter(col)].width)
+    assert pic.anchor._from.row == 8 and prev < qr_px + o.PICTURE_GAP_PX <= left
     ext = pic.anchor.ext   # shown size in EMU (9525 per pixel); reloading resets .width to picture pixels
     assert (ext.width // 9525, ext.height // 9525) == route_image.printed_size(images['D-1'])
 
@@ -461,11 +461,11 @@ def test_every_tab_prints_letter_landscape_one_page_wide(tmp_path, fake):
     for ws in wb.worksheets:
         ps = ws.page_setup
         assert int(ps.paperSize) == int(ws.PAPERSIZE_LETTER) and ps.orientation == 'landscape'
-        assert ws.sheet_properties.pageSetUpPr.fitToPage and int(ps.fitToWidth) == 1 and int(ps.fitToHeight) == 0
+        tall = 1 if ws.title in ('D-1', 'D-2') else 0     # route tabs fit one page; others run on
+        assert ws.sheet_properties.pageSetUpPr.fitToPage and int(ps.fitToWidth) == 1 and int(ps.fitToHeight) == tall
     d1 = wb['D-1']
     assert d1.print_title_rows == '$5:$5'                 # stop-list header repeats on each page
-    assert [b.id for b in d1.row_breaks.brk] == [picture_row_0([d1['A3'].hyperlink.target])]   # page break just above the picture
-    assert not wb['D-2'].row_breaks.brk                   # no picture, no break
+    assert not d1.row_breaks.brk                          # picture shares page 1, no break
 
 
 def test_main_tiles_down_warns_and_still_writes(tmp_path, fake, monkeypatch, capsys):

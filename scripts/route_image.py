@@ -47,10 +47,14 @@ COLUMN_GAP_PX = 6      # between stacked column labels, and from the picture edg
 LINE_SAMPLE_PX = 3     # route line is checked every this many printed pixels
 
 
-def display_size(long_side, landscape):
-    """Printed size (width, height) in pixels: 4:3, following the route's long side."""
-    short = long_side * 3 // 4
-    return (long_side, short) if landscape else (short, long_side)
+def display_size(long_side, landscape, max_height=cfg.ROUTE_IMAGE_MAX_HEIGHT_PX):
+    """Printed size (width, height) in pixels: 4:3, following the route's long side, never taller than
+    max_height (so the picture fits beside the QR codes on page 1)."""
+    if landscape:
+        long_side = min(long_side, max_height * 4 // 3)
+        return long_side, long_side * 3 // 4
+    long_side = min(long_side, max_height)
+    return long_side * 3 // 4, long_side
 
 
 def frame(points, long_side=cfg.ROUTE_IMAGE_LONG_PX, margin=cfg.ROUTE_IMAGE_MARGIN_PX,

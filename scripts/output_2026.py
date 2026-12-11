@@ -26,7 +26,7 @@ import qrcode
 from openpyxl.drawing.image import Image as XlImage
 from PIL import Image, ImageDraw, ImageFont
 from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.worksheet.pagebreak import Break
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.page import PageMargins
 
 import config_2026 as cfg
@@ -42,7 +42,7 @@ STOP_COLUMNS = ['Stop', 'Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'S
                 'City', 'Zip', 'Bags', 'Bikes', 'Bag tags', 'Est. minutes after leaving', 'Notes']
 HEADING_ROWS = 2   # route line + driver write-in line at the top of each route tab
 CONTACT_PT = 16    # contact lines under the stop list
-ROW_PX = 20       # default Excel row height (15 pt) in pixels, for placing pictures below the QR codes
+PICTURE_GAP_PX = 30   # space between the QR codes and the route picture beside them
 FLAG_FILL = PatternFill('solid', fgColor='F4CCCC')   # light red: bag tag count differs from bags
 OSRM_NOTE = 'Drive times: OSRM road times (no traffic), plus {service} min at each door.'
 ESTIMATE_NOTE = ('Drive times are ESTIMATED from straight-line distance (OSRM was not used). '
@@ -146,6 +146,7 @@ def read_contact_line(path):
 def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driver, note='',
                    images=None, flag_codes=(), contact=''):
     images = images or {}
+    pictures = {}   # route tab -> (picture, row, left edge in px)
     n_links = max((len(v) for v in links_by_driver.values()), default=0)
     with pd.ExcelWriter(path, engine='openpyxl') as xw:
         summary.to_excel(xw, sheet_name='Summary', index=False)
@@ -184,15 +185,15 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
                 ws.row_dimensions[contact_row].height = (contact.count('\n') + 1) * CONTACT_PT * 1.4
                 pic_row += 1
+            qr_width = 0
             if links:
                 qr_png = qr_block(links)
                 ws.add_image(XlImage(BytesIO(qr_png)), f'A{pic_row}')
-                pic_row += math.ceil(Image.open(BytesIO(qr_png)).height / ROW_PX) + 1
-            if did in images:
+                qr_width = Image.open(BytesIO(qr_png)).width
+            if did in images:   # beside the QR codes, same row; placed once column widths are known
                 pic = XlImage(BytesIO(images[did]))
                 pic.width, pic.height = route_image.printed_size(images[did])   # sharper picture, printed size
-                ws.add_image(pic, f'A{pic_row}')
-                ws.row_breaks.append(Break(id=pic_row - 1))   # picture starts its own page, never split
+                pictures[name] = (pic, pic_row, qr_width + PICTURE_GAP_PX if qr_width else 0)
             ws.print_title_rows = f'{header_row}:{header_row}'   # repeat column headers on every page
         pickups.to_excel(xw, sheet_name='Pickups', index=False)
         if len(not_routed):
@@ -204,7 +205,10 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 width = max((len(str(c.value or '')) for c in col if c.row > skip
                             and not str(c.value or '').startswith('http') and c.value not in (note, contact)), default=0)
                 ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), 40)
-            set_print_setup(ws)
+            if ws.title in pictures:
+                pic, row, left_px = pictures[ws.title]
+                ws.add_image(pic, f'{get_column_letter(column_at(ws, left_px))}{row}')
+            set_print_setup(ws, one_page_tall=ws.title in route_tabs)
 
 
 def qr_image(url):
@@ -239,12 +243,27 @@ def qr_block(links):
     return out.getvalue()
 
 
-def set_print_setup(ws):
-    """US Letter, landscape, narrow margins, all columns on one page width (as many pages tall as needed)."""
+def column_px(width):
+    """Excel column width (characters of the default font) in screen pixels."""
+    return int(width * 7 + 5)
+
+
+def column_at(ws, px):
+    """1-based index of the first column whose left edge is at or past px from the sheet's left edge."""
+    col, left = 1, 0
+    while left < px:
+        left += column_px(ws.column_dimensions[get_column_letter(col)].width or 8.43)
+        col += 1
+    return col
+
+
+def set_print_setup(ws, one_page_tall=False):
+    """US Letter, landscape, narrow margins, all columns on one page width. Route tabs also fit one page
+    tall (Excel shrinks the page if a long route would spill over); other tabs run as many pages as needed."""
     ws.page_setup.paperSize = ws.PAPERSIZE_LETTER
     ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
     ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = 0          # 0 = no limit on pages tall
+    ws.page_setup.fitToHeight = 1 if one_page_tall else 0   # 0 = no limit on pages tall
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_margins = PageMargins(left=0.25, right=0.25, top=0.5, bottom=0.5, header=0.3, footer=0.3)
     ws.print_options.horizontalCentered = True

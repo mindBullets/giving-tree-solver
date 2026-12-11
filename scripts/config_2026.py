@@ -74,6 +74,7 @@ MAP_TILES_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Stre
 # rounded up so every square is whole pixels (a 700-character link prints about 3 in square).
 QR_CODE_PX = 240
 ROUTE_IMAGE_LONG_PX = 720
+ROUTE_IMAGE_MAX_HEIGHT_PX = 480   # printed height cap (about 5 in) so QR codes + picture share page 1
 ROUTE_IMAGE_MARGIN_PX = 30     # space between the route's outer edge and the picture edge
 ROUTE_IMAGE_MAX_SCALE = 2
 ROUTE_IMAGE_LABEL_PX = 22      # stop label text height, sized for reading at night
