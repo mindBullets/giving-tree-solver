@@ -85,7 +85,7 @@ Done:
 - Fake drivers in `fixtures/drivers-fake.csv`: 15 drivers, capacities in bags (converted from the old boxes x 5 on 2026-11-16). Edge cases: D-09 not confirmed (exclude), D-13 blank capacity (default to standard). 14 confirmed drivers vs. 12 fake deliveries also exercises the "more drivers than stops" relaxation of the minimum-stops rule.
 - Pushed to private GitHub repo `mindBullets/giving-tree-solver` (remote `origin`, upstream set). After committing, `git push` uploads.
 
-Build to December (AI-assisted), branch `ai-implementation` (pushed to origin 2026-11-16; ask before merging). Every code commit is logged in `SKIPPED_SKILLS.md`. 199 tests pass (`uv run pytest`). Mode: full auto except design decisions; I run every real-data command.
+Build to December (AI-assisted), branch `ai-implementation` (pushed to origin 2026-11-16; ask before merging). Every code commit is logged in `SKIPPED_SKILLS.md`. 201 tests pass (`uv run pytest`). Mode: full auto except design decisions; I run every real-data command.
 1. ✅ 2026 data: `scripts/convert_2026.py` (one-time; already run, I hand-edited the output `data/Giving Tree 2026 tabular.xlsx` — never rerun it with `--force`) and `scripts/load_2026.py`. Real: 65 families, 64 deliveries, 1 pickup (E-4), 147 kids.
 2. ✅ Geocode: `scripts/geocode_2026.py` -> `data/families-2026-geocoded.csv`. Real: 63 address_found + 1 manual (E-10), 0 to review, farthest 6.8 mi (radius 15). Backups: `data/families-2026-geocoded.bak.csv`, `.manual-backup.csv`. Hand fix = enter lat/long and set status (col B) to `manual`; review_reason is recomputed.
 3. ✅ Distance: `scripts/distance_2026.py`, OSRM road times (step 5b); haversine x 1.3 at 25 mph only with `--allow-estimate`.
@@ -104,6 +104,7 @@ Decided 2026-11-15: units in Maps links (`Street #Unit`, 25b666e); keep soft 45-
    Print setup (c1f8110): every tab US Letter, landscape, fit 1 page wide, narrow margins, header row repeats, route picture on its own page.
    QR codes (bf5b9b1, library `qrcode`): one per Google Maps link on page 1 of each driver tab, under the stop list; whole-pixel modules, standard quiet zone, about 3 in square. All 10 decode with ZXing; I confirmed one scans on my phone.
    Opening in the Google Maps app: Android usually opens the app directly; iPhone may open Safari first (tap "Open in app"). Browsers keep only ~3 stops between start and end, so drivers should use the app. Option if iPhones keep landing in Safari: a second iPhone-only QR with `comgooglemapsurl://` (not built).
+   Contact line (197afd3, 2026-12-10): "For questions text (or call) ..." at far right of each route tab's Driver/Phone row, 12 pt bold (14 pt touched the Driver line on narrow routes). Text lives in git-ignored `data/contact-line.txt` (no file = no line); demo passes none.
    **Start next session here:** print-preview a driver tab and test a QR on an iPhone; fill `Bag_Tags` when tags are assigned and rerun; then merge to main after I agree, and the walkthrough doc.
 
 Run order (from `solver/`): `uv run python scripts/geocode_2026.py` -> `uv run python scripts/solve_2026.py` -> `uv run python scripts/output_2026.py`. Defaults point at `data/` files; for fake drivers pass the workbook, geocoded csv and `fixtures/drivers-2026-fake.csv` as the first three args to solve and output.
