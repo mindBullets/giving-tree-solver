@@ -50,6 +50,7 @@ CONTACT_PT = 18    # contact lines under the stop list
 GRID = Border(*(Side(style='thin', color='808080'),) * 4)   # grid lines around stop-list cells (printed)
 DEFAULT_ROW_PT = 15   # Excel's default row height
 EMU_PER_PT = 12700    # drawing units per point
+MAP_H_SLACK = 0.92    # map uses at most 92% of the back page's height (print rounding)
 DEFAULT_PT = 11       # Excel's default font size; column widths are counted in its characters
 LINE_HEIGHT = 1.35    # row height per line of text, in points per point of font size
 QR_CAPTION_PX = 22    # QR caption text height (same as the map labels)
@@ -267,7 +268,8 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
                 ws.row_dimensions[back_row].height = contact_height(contact)
                 back_row += 1
-            ws.print_title_rows = f'{header_row}:{header_row}'   # if the list ever runs on, its header repeats
+            # No repeating header row: the front always fits one page, and a repeated header on the back
+            # pushed the map onto a third page.
             scales[name] = lay['scale']
             if not len(table):
                 continue
@@ -282,7 +284,7 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 left = qr_w + PICTURE_GAP_PX if qr_w else 0
                 pic.width, pic.height = fit_box(route_image.printed_size(images[did]),
                                                 PAGE_W_PX / lay['scale'] - left - 10,
-                                                PAGE_H_PT * 4 / 3 / lay['scale'] - 10)
+                                                PAGE_H_PT * 4 / 3 / lay['scale'] * MAP_H_SLACK)
                 top_pt = sum(ws.row_dimensions[r].height or DEFAULT_ROW_PT for r in range(1, back_row))
                 pic.anchor = AbsoluteAnchor(pos=XDRPoint2D(pixels_to_EMU(left), int(top_pt * EMU_PER_PT)),
                                             ext=XDRPositiveSize2D(pixels_to_EMU(pic.width), pixels_to_EMU(pic.height)))

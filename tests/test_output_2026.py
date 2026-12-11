@@ -130,7 +130,7 @@ def test_contact_lines_under_last_stop(tmp_path, fake):
     c = ws.cell(row=row, column=1)
     assert c.value == 'Text Test Person\nwhen done' and c.alignment.horizontal == 'center'
     assert f'A{row}:{get_column_letter(len(o.STOP_COLUMNS))}{row}' in {str(r) for r in ws.merged_cells.ranges}
-    assert ws.print_title_rows == '$4:$4'                           # stop list did not move
+    assert ws['A4'].value == 'Stop'                                   # stop list did not move
     assert ws.column_dimensions['A'].width < 40                     # contact text doesn't widen column A
 
 
@@ -494,7 +494,7 @@ def test_every_tab_prints_letter_landscape(tmp_path, fake):
             assert not ws.sheet_properties.pageSetUpPr.fitToPage and 10 <= int(ps.scale) <= 100
         else:                            # other tabs: one page wide, as many pages tall as needed
             assert ws.sheet_properties.pageSetUpPr.fitToPage and int(ps.fitToWidth) == 1 and int(ps.fitToHeight) == 0
-    assert wb['D-1'].print_title_rows == '$4:$4'          # stop-list header repeats if the list runs on
+    assert wb['D-1'].print_title_rows is None             # no repeated header: it pushed the map off the back
 
 
 def test_main_tiles_down_warns_and_still_writes(tmp_path, fake, monkeypatch, capsys):
