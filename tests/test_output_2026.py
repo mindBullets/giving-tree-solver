@@ -91,10 +91,10 @@ def test_workbook(tmp_path, fake):
     wb = load_workbook(p)
     assert wb.sheetnames == ['Summary', 'D-1', 'D-2', 'Pickups', 'Not routed']
 
-    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=4, dtype=str)
+    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=3, dtype=str)
     assert list(d1['Code']) == ['T-2', 'T-1']
     assert list(d1['Unit'].fillna('')) == ['', '2']
-    link = wb['D-1']['A3'].hyperlink.target
+    link = wb['D-1']['A2'].hyperlink.target
     q = params(link)
     assert q['waypoints'] == '2 B St, San Carlos, CA 94070|1 A St #2, Belmont, CA 94002'   # T-1 has unit 2
     assert q['origin'] == q['destination'] == cfg.DEPOT['address']
@@ -114,9 +114,9 @@ def test_route_tab_heading_for_matching_a_driver_on_the_night(tmp_path, fake):
     p = tmp_path / 'r.xlsx'
     o.write_workbook(p, *o.build_tables(families, routes, drivers))
     ws = load_workbook(p)['D-1']
-    assert ws['A1'].value.startswith('Route D-1  |  2 stops  |  5 bags  |  about')
-    assert ws['A2'].value.startswith('Driver: ____') and 'Phone: ____' in ws['A2'].value
-    assert load_workbook(p)['D-2']['A1'].value == 'Route D-2  |  0 stops  |  0 bags'
+    assert ws['A1'].value.startswith('Route D-1     Driver: ____') and 'Phone: ____' in ws['A1'].value
+    assert 'bags' not in ws['A1'].value and 'min' not in ws['A1'].value   # dropped: bundled bags, no traffic
+    assert load_workbook(p)['D-2']['A1'].value.startswith('Route D-2     Driver:')
     summary = pd.read_excel(p, sheet_name='Summary')
     assert list(summary.columns[:2]) == ['Route', 'Driver'] and 'Car holds (bags)' in summary.columns
 
@@ -126,11 +126,11 @@ def test_contact_lines_under_last_stop(tmp_path, fake):
     p = tmp_path / 'r.xlsx'
     o.write_workbook(p, *o.build_tables(families, routes, drivers), contact='Text Test Person\nwhen done')
     ws = load_workbook(p)['D-1']
-    row = 5 + 2 + 1                                                 # header row 5, 2 stops, then the contact
+    row = 4 + 2 + 1                                                 # header row 4, 2 stops, then the contact
     c = ws.cell(row=row, column=1)
     assert c.value == 'Text Test Person\nwhen done' and c.alignment.horizontal == 'center'
     assert f'A{row}:{get_column_letter(len(o.STOP_COLUMNS))}{row}' in {str(r) for r in ws.merged_cells.ranges}
-    assert ws.print_title_rows == '$5:$5'                           # stop list did not move
+    assert ws.print_title_rows == '$4:$4'                           # stop list did not move
     assert ws.column_dimensions['A'].width < 40                     # contact text doesn't widen column A
 
 
@@ -245,7 +245,7 @@ def test_bag_tags_in_driver_tab_and_pickups(tmp_path, fake):
     families, routes, drivers, _ = fake
     p = tmp_path / 'r.xlsx'
     o.write_workbook(p, *o.build_tables(families, routes, drivers))
-    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=4, dtype=str).fillna('')
+    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=3, dtype=str).fillna('')
     assert list(d1['Bag tags']) == ['', '12, 13']           # T-2 untagged, T-1 tagged
     assert list(pd.read_excel(p, sheet_name='Pickups', dtype=str)['Bag tags']) == ['30']
 
@@ -263,8 +263,8 @@ def test_mismatch_cell_is_shaded(tmp_path, fake):
     o.write_workbook(p, *o.build_tables(families, routes, drivers), flag_codes={'T-1'})
     ws = load_workbook(p)['D-1']
     col = o.STOP_COLUMNS.index('Bag tags') + 1
-    assert ws.cell(row=7, column=col).fill.fgColor.rgb.endswith('F4CCCC')   # 2 heading rows, link row 3, header row 5, T-1 is stop 2 -> row 7
-    assert ws.cell(row=6, column=col).fill.fill_type is None             # T-2 not flagged
+    assert ws.cell(row=6, column=col).fill.fgColor.rgb.endswith('F4CCCC')   # heading row 1, link row 2, header row 4, T-1 is stop 2 -> row 6
+    assert ws.cell(row=5, column=col).fill.fill_type is None             # T-2 not flagged
 
 
 # ---- route pictures ----
@@ -441,13 +441,11 @@ def test_route_picture_sits_beside_qr_codes(tmp_path, fake):
     wb = load_workbook(p)
     qr, pic = wb['D-1']._images
     assert len(wb['D-2']._images) == 0                    # no stops: no QR code, no picture
-    # 2 heading rows, link row 3, blank, header on row 5, 2 stops on rows 6-7, blank, QR codes at row 9 (0-based 8)
-    assert qr.anchor._from.row == 8 and qr.anchor._from.col == 0
-    qr_px = Image.open(BytesIO(o.qr_block([wb['D-1']['A3'].hyperlink.target]))).width
-    col = pic.anchor._from.col                            # 0-based; same row as the QR codes, just right of them
-    left = sum(o.column_px(wb['D-1'].column_dimensions[get_column_letter(c + 1)].width) for c in range(col))
-    prev = left - o.column_px(wb['D-1'].column_dimensions[get_column_letter(col)].width)
-    assert pic.anchor._from.row == 8 and prev < qr_px + o.PICTURE_GAP_PX <= left
+    # heading row 1, link row 2, blank, header on row 4, 2 stops on rows 5-6, blank, QR codes at row 8 (0-based 7)
+    assert qr.anchor._from.row == 7 and qr.anchor._from.col == 0
+    qr_px = Image.open(BytesIO(o.qr_block([wb['D-1']['A2'].hyperlink.target]))).width
+    # same row as the QR codes, in the first column past them (hidden columns take no space)
+    assert pic.anchor._from.row == 7 and pic.anchor._from.col + 1 == o.column_at(wb['D-1'], qr_px + o.PICTURE_GAP_PX)
     ext = pic.anchor.ext   # shown size in EMU (9525 per pixel); reloading resets .width to picture pixels
     assert (ext.width // 9525, ext.height // 9525) == route_image.printed_size(images['D-1'])
 
@@ -464,7 +462,7 @@ def test_every_tab_prints_letter_landscape_one_page_wide(tmp_path, fake):
         tall = 1 if ws.title in ('D-1', 'D-2') else 0     # route tabs fit one page; others run on
         assert ws.sheet_properties.pageSetUpPr.fitToPage and int(ps.fitToWidth) == 1 and int(ps.fitToHeight) == tall
     d1 = wb['D-1']
-    assert d1.print_title_rows == '$5:$5'                 # stop-list header repeats on each page
+    assert d1.print_title_rows == '$4:$4'                 # stop-list header repeats on each page
     assert not d1.row_breaks.brk                          # picture shares page 1, no break
 
 
@@ -475,15 +473,13 @@ def test_main_tiles_down_warns_and_still_writes(tmp_path, fake, monkeypatch, cap
     assert 'WARNING: route pictures left out' in out and 'with route picture: 0' in out
 
 
-def test_bikes_shown_in_summary_stop_list_and_heading(tmp_path, fake):
+def test_bikes_shown_in_summary_and_stop_list(tmp_path, fake):
     families, routes, drivers, _ = fake
     routes = routes.assign(bikes=[1 if c == 'T-1' else 0 for c in routes['code']])
     p = tmp_path / 'b.xlsx'
     o.write_workbook(p, *o.build_tables(families, routes, drivers))
-    assert ' |  1 bike  | ' in load_workbook(p)['D-1']['A1'].value
-    assert 'bike' not in load_workbook(p)['D-2']['A1'].value       # no bikes: heading unchanged
     assert list(pd.read_excel(p, sheet_name='Summary')['Bikes']) == [1, 0]
-    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=4)
+    d1 = pd.read_excel(p, sheet_name='D-1', skiprows=3)
     assert dict(zip(d1['Code'], d1['Bikes'])) == {'T-2': 0, 'T-1': 1}
 
 
@@ -491,3 +487,21 @@ def test_routes_file_without_bikes_still_works(fake):
     families, routes, drivers, _ = fake
     summary, per_driver, *_ = o.build_tables(families, routes.drop(columns='bikes', errors='ignore'), drivers)
     assert list(summary['Bikes']) == [0, 0]
+
+
+def test_route_tab_hides_columns_and_moves_parent2_phone2_into_notes(tmp_path, fake):
+    families, routes, drivers, _ = fake
+    p = tmp_path / 'h.xlsx'
+    o.write_workbook(p, *o.build_tables(families, routes, drivers))
+    ws = load_workbook(p)['D-1']
+    hidden = {o.STOP_COLUMNS[c - 1] for c in range(1, len(o.STOP_COLUMNS) + 1)
+              if ws.column_dimensions[get_column_letter(c)].hidden}
+    assert hidden == set(cfg.ROUTE_TAB_HIDDEN_COLUMNS)
+    assert not load_workbook(p)['Summary'].column_dimensions['B'].hidden   # other tabs untouched
+
+
+def test_driver_notes_lines():
+    assert o.driver_notes('Door code 12', 'Ana Fake', '650-555-0101') == \
+        'Door code 12\nParent 2: Ana Fake\nPhone 2: 650-555-0101'
+    assert o.driver_notes(float('nan'), '', None) == ''
+    assert o.driver_notes('', 'Ana Fake', '') == 'Parent 2: Ana Fake'

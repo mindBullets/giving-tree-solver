@@ -59,6 +59,9 @@ OUTPUT_PICTURES = 'data/route-pictures'   # one PNG per route, for the web page
 # Contact line printed at the far right of each route tab's Driver/Phone row. The text (a real name and
 # phone) lives in a git-ignored file so it stays out of the repo and the portfolio demo. No file = no line.
 CONTACT_LINE_FILE = 'data/contact-line.txt'
+# Stop-list columns hidden in route tabs (kept in the file; unhide in Excel to see them). Decided 2026-12-10:
+# Parent 2 / Phone 2 move into Notes; bags go out in one bundle; minutes ignore traffic.
+ROUTE_TAB_HIDDEN_COLUMNS = ['Parent 2', 'Phone 2', 'Bags', 'Bikes', 'Bag tags', 'Est. minutes after leaving']
 # Google Maps directions links: 9 stops between start and end fit in one link in the app and on
 # desktop (mobile browsers without the app allow only 3). Longer routes are split into more links.
 MAPS_MAX_WAYPOINTS = 9

@@ -40,8 +40,9 @@ COLORS = ['red', 'blue', 'green', 'purple', 'orange', 'darkred', 'cadetblue', 'd
           'darkblue', 'pink', 'gray', 'black', 'lightred', 'beige', 'darkpurple', 'lightblue']
 STOP_COLUMNS = ['Stop', 'Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'Street', 'Unit',
                 'City', 'Zip', 'Bags', 'Bikes', 'Bag tags', 'Est. minutes after leaving', 'Notes']
-HEADING_ROWS = 2   # route line + driver write-in line at the top of each route tab
+HEADING_ROWS = 1   # route id + driver write-in line at the top of each route tab
 CONTACT_PT = 16    # contact lines under the stop list
+NOTES_WIDTH = 40      # widest a column gets (characters); longer Notes wrap
 PICTURE_GAP_PX = 30   # space between the QR codes and the route picture beside them
 FLAG_FILL = PatternFill('solid', fgColor='F4CCCC')   # light red: bag tag count differs from bags
 OSRM_NOTE = 'Drive times: OSRM road times (no traffic), plus {service} min at each door.'
@@ -72,6 +73,13 @@ def full_address(r):
     return f'{street}, {r["city"]}, {cfg.STATE} {r["zip"]}'.strip()
 
 
+def driver_notes(notes, parent2, phone2):
+    """Notes plus Parent 2 and Phone 2 on their own lines (those columns are hidden in route tabs)."""
+    notes, parent2, phone2 = ('' if pd.isna(v) else str(v).strip() for v in (notes, parent2, phone2))
+    lines = [notes, f'Parent 2: {parent2}' if parent2 else '', f'Phone 2: {phone2}' if phone2 else '']
+    return '\n'.join(l for l in lines if l)
+
+
 def build_tables(families, routes, drivers):
     """Returns dict of DataFrames: summary, per-driver stop tables, pickups, not_routed; plus links."""
     fam = families.set_index('code')
@@ -87,7 +95,7 @@ def build_tables(families, routes, drivers):
             f = fam.loc[s['code']]
             rows.append([s['stop'], s['code'], f['parent1_name'], f['parent2_name'], f['phone1'], f['phone2'],
                          f['street'], f['unit'], f['city'], f['zip'], s['bags'], int(s['bikes']), f['bag_tags'], s['arrive_min'],
-                         f['notes']])
+                         driver_notes(f['notes'], f['parent2_name'], f['phone2'])])
         per_driver[did] = pd.DataFrame(rows, columns=STOP_COLUMNS)
         links = maps_links([church] + [full_address(fam.loc[c]) for c in r['code']] + [church]) if len(r) else []
         links_by_driver[did] = links
@@ -108,12 +116,9 @@ def build_tables(families, routes, drivers):
 
 
 def route_heading(row):
-    """Two lines at the top of a route tab, for matching a driver to the route on the night."""
-    minutes = f'  |  about {row["Route minutes (est.)"]} min' if row['Stops'] else ''
-    bikes = row.get('Bikes', 0)
-    bike_text = f'  |  {bikes} bike{"s" if bikes != 1 else ""}' if bikes else ''
-    return [f'Route {row["Route"]}  |  {row["Stops"]} stops  |  {row["Bags"]} bags{bike_text}{minutes}',
-            f'Driver: {row["Driver"] or "_" * 24}     Phone: {row["Phone"] or "_" * 16}']
+    """One line at the top of a route tab, for matching a driver to the route on the night. Stops, bags and
+    minutes were dropped 2026-12-10: bags go out bundled and minutes ignore traffic."""
+    return [f'Route {row["Route"]}     Driver: {row["Driver"] or "_" * 24}     Phone: {row["Phone"] or "_" * 16}']
 
 
 def times_estimated(routes):
@@ -172,6 +177,15 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                       'Google Maps route' + (f' part {i + 1} of {len(links)}' if len(links) > 1 else ''))
             header_row = HEADING_ROWS + len(links) + 2          # Excel rows count from 1
             tag_col = STOP_COLUMNS.index('Bag tags') + 1
+            for name_ in cfg.ROUTE_TAB_HIDDEN_COLUMNS:   # kept in the file, just not shown or printed
+                ws.column_dimensions[get_column_letter(STOP_COLUMNS.index(name_) + 1)].hidden = True
+            notes_col = STOP_COLUMNS.index('Notes') + 1
+            for i, text in enumerate(table['Notes']):   # Notes can be several lines: wrap, row grows to fit
+                cell = ws.cell(row=header_row + 1 + i, column=notes_col)
+                cell.alignment = Alignment(wrap_text=True, vertical='top')
+                n = sum(max(1, math.ceil(len(l) / (NOTES_WIDTH - 2))) for l in str(text or '').split('\n'))
+                if n > 1:
+                    ws.row_dimensions[header_row + 1 + i].height = 15 * n
             for i, code in enumerate(table['Code']):
                 if code in flag_codes:
                     ws.cell(row=header_row + 1 + i, column=tag_col).fill = FLAG_FILL
@@ -202,9 +216,9 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
         for ws in xw.book.worksheets:
             skip = HEADING_ROWS if ws.title in route_tabs else 0   # long heading lines spill over, don't widen
             for col in ws.columns:
-                width = max((len(str(c.value or '')) for c in col if c.row > skip
+                width = max((max(len(l) for l in str(c.value or '').split('\n')) for c in col if c.row > skip
                             and not str(c.value or '').startswith('http') and c.value not in (note, contact)), default=0)
-                ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), 40)
+                ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), NOTES_WIDTH)
             if ws.title in pictures:
                 pic, row, left_px = pictures[ws.title]
                 ws.add_image(pic, f'{get_column_letter(column_at(ws, left_px))}{row}')
@@ -252,7 +266,8 @@ def column_at(ws, px):
     """1-based index of the first column whose left edge is at or past px from the sheet's left edge."""
     col, left = 1, 0
     while left < px:
-        left += column_px(ws.column_dimensions[get_column_letter(col)].width or 8.43)
+        dim = ws.column_dimensions[get_column_letter(col)]
+        left += 0 if dim.hidden else column_px(dim.width or 8.43)
         col += 1
     return col
 
