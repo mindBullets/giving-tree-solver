@@ -62,10 +62,13 @@ CONTACT_LINE_FILE = 'data/contact-line.txt'
 # Stop-list columns hidden in route tabs (kept in the file; unhide in Excel to see them). Decided 2026-12-10:
 # Parent 2 / Phone 2 move into Notes; bags go out in one bundle; minutes ignore traffic.
 ROUTE_TAB_HIDDEN_COLUMNS = ['Parent 2', 'Phone 2', 'Bags', 'Bikes', 'Bag tags', 'Est. minutes after leaving']
-# Stop-list text size in route tabs (the Route/Driver line is 2 pt bigger). Drivers can be 60-70 and read in
-# a dark car: aim for capital letters covering 16 arcmin (minimum) to 20-22 (preferred) at ~60 cm, i.e.
-# about 12 pt (min) to 17 pt (preferred) on paper, after Excel shrinks the page to fit.
-ROUTE_TAB_FONT_PT = 16   # prints ~14-14.5 pt (~18 arcmin at 60 cm); bigger only shrinks back (page width), checked 2026-12-10
+# Stop-list text size in route tabs (the Route/Driver line is 2 pt bigger). Drivers can be 60-70, with reading
+# glasses, in a dark car with a flashlight: aim for capital letters covering 20-22 arcmin (preferred; 16 is the
+# minimum) at ~60 cm, i.e. about 16 pt on paper. Each route tab uses the biggest size up to this one that keeps
+# the stop list on the front page; the QR codes and map print on the back.
+ROUTE_TAB_FONT_PT = 16
+# Longest line (characters) before these columns wrap; narrower columns leave room for bigger text.
+ROUTE_TAB_WRAP_CHARS = {'Parent 1': 12, 'Street': 14, 'City': 11, 'Notes': 18}
 # Google Maps directions links: 9 stops between start and end fit in one link in the app and on
 # desktop (mobile browsers without the app allow only 3). Longer routes are split into more links.
 MAPS_MAX_WAYPOINTS = 9
@@ -80,11 +83,11 @@ MAP_TILES_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Stre
 # QR code of each Google Maps link, printed on page 1 of the driver tab. Minimum width; the real size is
 # rounded up so every square is whole pixels (a 700-character link prints about 3 in square).
 QR_CODE_PX = 240
-ROUTE_IMAGE_LONG_PX = 720
-ROUTE_IMAGE_MAX_HEIGHT_PX = 480   # printed height cap (about 5 in) so QR codes + picture share page 1
+ROUTE_IMAGE_LONG_PX = 760
+ROUTE_IMAGE_MAX_HEIGHT_PX = 700   # printed height cap; the map fills the back page beside the QR codes
 ROUTE_IMAGE_MARGIN_PX = 30     # space between the route's outer edge and the picture edge
 ROUTE_IMAGE_MAX_SCALE = 2
-ROUTE_IMAGE_LABEL_PX = 22      # stop label text height, sized for reading at night
+ROUTE_IMAGE_LABEL_PX = 26      # stop label text height, sized for older readers at night
 ROUTE_IMAGE_CREDIT = 'Tiles (c) Esri | Map data (c) OpenStreetMap contributors'
 MAP_TILES_ATTRIBUTION = ('Tiles &copy; Esri | Geocoding &copy; '
                          '<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors')

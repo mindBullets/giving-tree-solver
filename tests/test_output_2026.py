@@ -12,7 +12,7 @@ import routing
 from conftest import osrm_down, tiles_down
 import staticmap
 from io import BytesIO
-from PIL import Image
+from PIL import Image, ImageFont
 import route_image
 from staticmap.staticmap import _lat_to_y, _lon_to_x
 
@@ -278,9 +278,9 @@ def test_route_image_is_png_printed_at_4_by_3():
     data = route_image.route_image(line, [(37.54, -122.25, '1 T-2')], 'darkpurple')
     w, h = png_size(data)
     assert Image.open(BytesIO(data)).format == 'PNG'
-    assert route_image.printed_size(data) == (640, 480)        # wider than tall, capped at 480 px tall
-    assert abs(w / h - 4 / 3) < 0.01 and 640 <= w <= 640 * cfg.ROUTE_IMAGE_MAX_SCALE
-    assert route_image.display_size(720, landscape=False) == (360, 480)   # tall routes: same height cap
+    assert route_image.printed_size(data) == (760, 570)        # wider than tall
+    assert abs(w / h - 4 / 3) < 0.01 and 760 <= w <= 760 * cfg.ROUTE_IMAGE_MAX_SCALE
+    assert route_image.display_size(760, landscape=False) == (525, 700)   # tall routes: height cap
 
 
 def route_extent_px(points, zoom):
@@ -417,9 +417,19 @@ def test_qr_block_one_code_per_link_with_part_labels():
     one = Image.open(BytesIO(o.qr_block([url])))
     two = Image.open(BytesIO(o.qr_block([url, url])))
     size = o.qr_image(url).width
-    cap = 2 * o.QR_CAPTION_PX + 18                   # two caption lines above the codes
+    assert one.width == size                              # caption wraps to the code's width
+    font = ImageFont.load_default(size=o.QR_CAPTION_PX)
+    cap = o.qr_caption_height(len(o.caption_lines(o.QR_CAPTION, font, size)))
     assert one.height == cap + size
-    assert two.width >= max(2 * size + 30, 420) and two.height == cap + size + cap   # part labels below
+    cap2 = o.qr_caption_height(len(o.caption_lines(o.QR_CAPTION, font, 2 * size + 30)))
+    assert two.width == 2 * size + 30 and two.height == cap2 + size + o.qr_caption_height(1)   # part labels
+
+
+def test_qr_caption_wraps_by_words():
+    font = ImageFont.load_default(size=o.QR_CAPTION_PX)
+    lines = o.caption_lines(o.QR_CAPTION, font, 260)
+    assert ' '.join(lines) == o.QR_CAPTION and len(lines) > 1
+    assert all(font.getlength(l) <= 260 for l in lines)
 
 
 def test_qr_code_holds_the_maps_link():
@@ -429,31 +439,47 @@ def test_qr_code_holds_the_maps_link():
     qr.make(fit=True)
     expected = o.qr_image(url)
     block = Image.open(BytesIO(o.qr_block([url]))).convert('RGB')
-    cap = 2 * o.QR_CAPTION_PX + 18
+    cap = block.height - expected.height                  # caption sits above the code
     assert block.crop((0, cap, expected.width, cap + expected.height)).tobytes() == expected.tobytes()
     small = qr.make_image().convert('RGB').resize(expected.size, Image.NEAREST)   # same modules, scaled up
     assert small.tobytes() == expected.tobytes()
 
 
-def test_route_picture_sits_beside_qr_codes(tmp_path, fake):
+def test_qr_codes_and_map_print_on_the_back(tmp_path, fake):
     families, routes, drivers, geocoded = fake
     images = o.build_route_images(routes, geocoded, drivers)
     p = tmp_path / 'r.xlsx'
-    o.write_workbook(p, *o.build_tables(families, routes, drivers), images=images)
+    o.write_workbook(p, *o.build_tables(families, routes, drivers), images=images, contact='Text Test\nwhen done')
     wb = load_workbook(p)
-    qr, pic = wb['D-1']._images
+    ws = wb['D-1']
+    qr, pic = ws._images
     assert len(wb['D-2']._images) == 0                    # no stops: no QR code, no picture
-    # heading row 1, link row 2, blank, header on row 4, 2 stops on rows 5-6, blank, QR codes at row 8 (0-based 7)
+    # route line 1, link 2, blank, header 4, stops 5-6, contact 7, back of the page from row 8 (0-based 7)
+    assert [b.id for b in ws.row_breaks.brk] == [7]       # page break after the contact row
     assert qr.anchor._from.row == 7 and qr.anchor._from.col == 0
-    qr_px = Image.open(BytesIO(o.qr_block([wb['D-1']['A2'].hyperlink.target]))).width
-    # same row as the QR codes, in the first column past them (hidden columns take no space)
-    col, off = o.column_at(wb['D-1'], qr_px + o.PICTURE_GAP_PX)
+    qr_px = Image.open(BytesIO(o.qr_block([ws['A2'].hyperlink.target]))).width
+    col, off = o.column_at(ws, qr_px + o.PICTURE_GAP_PX)   # beside the QR codes; hidden columns take no space
     assert pic.anchor._from.row == 7 and pic.anchor._from.col + 1 == col and pic.anchor._from.colOff == off * 9525
-    ext = pic.anchor.ext   # shown size in EMU (9525 per pixel); reloading resets .width to picture pixels
-    assert (ext.width // 9525, ext.height // 9525) == route_image.printed_size(images['D-1'])
+    w, h = pic.anchor.ext.width // 9525, pic.anchor.ext.height // 9525   # shown size (EMU, 9525 per pixel)
+    pw, ph = route_image.printed_size(images['D-1'])
+    assert abs(w / h - pw / ph) < 0.01                    # same shape, sized to the back page
+    scale = ws.page_setup.scale / 100
+    assert qr_px + o.PICTURE_GAP_PX + w <= o.PAGE_W_PX / scale and h <= o.PAGE_H_PT * 4 / 3 / scale
 
 
-def test_every_tab_prints_letter_landscape_one_page_wide(tmp_path, fake):
+def test_route_tab_text_as_big_as_the_front_page_allows(fake):
+    families, routes, drivers, _ = fake
+    table = o.build_tables(families, routes, drivers)[1]['D-1']
+    lay = o.route_tab_layout(table, 1, '')
+    assert lay['pt'] == cfg.ROUTE_TAB_FONT_PT and lay['scale'] == 1   # 2 short stops: full size
+    long_table = pd.concat([table] * 15, ignore_index=True)           # 30 stops: must shrink to fit
+    big = o.route_tab_layout(long_table, 1, '')
+    assert big['printed_pt'] < cfg.ROUTE_TAB_FONT_PT
+    assert big['scale'] * (big['pt'] * o.LINE_HEIGHT * (1 + sum(big['row_lines']))) <= o.PAGE_H_PT
+    assert all(w <= cfg.ROUTE_TAB_WRAP_CHARS.get(c, 99) for c, w in lay['chars'].items())
+
+
+def test_every_tab_prints_letter_landscape(tmp_path, fake):
     families, routes, drivers, geocoded = fake
     images = o.build_route_images(routes, geocoded, drivers)
     p = tmp_path / 'r.xlsx'
@@ -462,11 +488,11 @@ def test_every_tab_prints_letter_landscape_one_page_wide(tmp_path, fake):
     for ws in wb.worksheets:
         ps = ws.page_setup
         assert int(ps.paperSize) == int(ws.PAPERSIZE_LETTER) and ps.orientation == 'landscape'
-        tall = 1 if ws.title in ('D-1', 'D-2') else 0     # route tabs fit one page; others run on
-        assert ws.sheet_properties.pageSetUpPr.fitToPage and int(ps.fitToWidth) == 1 and int(ps.fitToHeight) == tall
-    d1 = wb['D-1']
-    assert d1.print_title_rows == '$4:$4'                 # stop-list header repeats on each page
-    assert not d1.row_breaks.brk                          # picture shares page 1, no break
+        if ws.title in ('D-1', 'D-2'):   # route tabs: fixed scale, so the front/back page break holds
+            assert not ws.sheet_properties.pageSetUpPr.fitToPage and 10 <= int(ps.scale) <= 100
+        else:                            # other tabs: one page wide, as many pages tall as needed
+            assert ws.sheet_properties.pageSetUpPr.fitToPage and int(ps.fitToWidth) == 1 and int(ps.fitToHeight) == 0
+    assert wb['D-1'].print_title_rows == '$4:$4'          # stop-list header repeats if the list runs on
 
 
 def test_main_tiles_down_warns_and_still_writes(tmp_path, fake, monkeypatch, capsys):
