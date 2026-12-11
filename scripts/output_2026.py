@@ -41,7 +41,8 @@ COLORS = ['red', 'blue', 'green', 'purple', 'orange', 'darkred', 'cadetblue', 'd
 STOP_COLUMNS = ['Stop', 'Code', 'Parent 1', 'Parent 2', 'Phone 1', 'Phone 2', 'Street', 'Unit',
                 'City', 'Zip', 'Bags', 'Bikes', 'Bag tags', 'Est. minutes after leaving', 'Notes']
 HEADING_ROWS = 2   # route line + driver write-in line at the top of each route tab
-ROW_PX = 20        # default Excel row height (15 pt) in pixels, for placing pictures below the QR codes
+CONTACT_PT = 16    # contact lines under the stop list
+ROW_PX = 20       # default Excel row height (15 pt) in pixels, for placing pictures below the QR codes
 FLAG_FILL = PatternFill('solid', fgColor='F4CCCC')   # light red: bag tag count differs from bags
 OSRM_NOTE = 'Drive times: OSRM road times (no traffic), plus {service} min at each door.'
 ESTIMATE_NOTE = ('Drive times are ESTIMATED from straight-line distance (OSRM was not used). '
@@ -135,11 +136,11 @@ def bag_tag_check(families, routes):
 
 
 def read_contact_line(path):
-    """First non-blank line of the contact file, or '' if there is no file."""
+    """Non-blank lines of the contact file joined by line breaks, or '' if there is no file."""
     if not path or not Path(path).exists():
         return ''
     lines = [l.strip() for l in Path(path).read_text(encoding='utf-8-sig').splitlines()]
-    return next((l for l in lines if l), '')
+    return '\n'.join(l for l in lines if l)
 
 
 def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driver, note='',
@@ -165,10 +166,6 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
             ws = xw.sheets[name]
             for i, text in enumerate(heading[did]):
                 ws.cell(row=1 + i, column=1, value=text).font = Font(bold=True, size=14)
-            if contact:   # far right of the Driver/Phone row; right-aligned text spills left into empty cells
-                c = ws.cell(row=2, column=len(table.columns), value=contact)
-                c.font = Font(bold=True, size=12)   # 14 pt would touch the Driver/Phone line on narrow routes
-                c.alignment = Alignment(horizontal='right')
             for i, url in enumerate(links):
                 _link(ws.cell(row=HEADING_ROWS + 1 + i, column=1), url,
                       'Google Maps route' + (f' part {i + 1} of {len(links)}' if len(links) > 1 else ''))
@@ -178,6 +175,15 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
                 if code in flag_codes:
                     ws.cell(row=header_row + 1 + i, column=tag_col).fill = FLAG_FILL
             pic_row = header_row + len(table) + 2
+            if contact:   # right under the last stop, across the whole table, centered
+                contact_row = header_row + len(table) + 1
+                ws.merge_cells(start_row=contact_row, start_column=1,
+                               end_row=contact_row, end_column=len(table.columns))
+                c = ws.cell(row=contact_row, column=1, value=contact)
+                c.font = Font(bold=True, size=CONTACT_PT)
+                c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+                ws.row_dimensions[contact_row].height = (contact.count('\n') + 1) * CONTACT_PT * 1.4
+                pic_row += 1
             if links:
                 qr_png = qr_block(links)
                 ws.add_image(XlImage(BytesIO(qr_png)), f'A{pic_row}')
@@ -196,7 +202,7 @@ def write_workbook(path, summary, per_driver, pickups, not_routed, links_by_driv
             skip = HEADING_ROWS if ws.title in route_tabs else 0   # long heading lines spill over, don't widen
             for col in ws.columns:
                 width = max((len(str(c.value or '')) for c in col if c.row > skip
-                            and not str(c.value or '').startswith('http') and c.value != note), default=0)
+                            and not str(c.value or '').startswith('http') and c.value not in (note, contact)), default=0)
                 ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 6), 40)
             set_print_setup(ws)
 

@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 import qrcode
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 import config_2026 as cfg
 import output_2026 as o
@@ -120,15 +121,17 @@ def test_route_tab_heading_for_matching_a_driver_on_the_night(tmp_path, fake):
     assert list(summary.columns[:2]) == ['Route', 'Driver'] and 'Car holds (bags)' in summary.columns
 
 
-def test_contact_line_far_right_of_driver_row(tmp_path, fake):
+def test_contact_lines_under_last_stop(tmp_path, fake):
     families, routes, drivers, _ = fake
     p = tmp_path / 'r.xlsx'
-    o.write_workbook(p, *o.build_tables(families, routes, drivers), contact='For questions text Test Person')
+    o.write_workbook(p, *o.build_tables(families, routes, drivers), contact='Text Test Person\nwhen done')
     ws = load_workbook(p)['D-1']
-    last = ws.cell(row=2, column=len(o.STOP_COLUMNS))
-    assert last.value == 'For questions text Test Person' and last.alignment.horizontal == 'right'
-    assert ws['A2'].value.startswith('Driver:')                     # same row, height unchanged
+    row = 5 + 2 + 1                                                 # header row 5, 2 stops, then the contact
+    c = ws.cell(row=row, column=1)
+    assert c.value == 'Text Test Person\nwhen done' and c.alignment.horizontal == 'center'
+    assert f'A{row}:{get_column_letter(len(o.STOP_COLUMNS))}{row}' in {str(r) for r in ws.merged_cells.ranges}
     assert ws.print_title_rows == '$5:$5'                           # stop list did not move
+    assert ws.column_dimensions['A'].width < 40                     # contact text doesn't widen column A
 
 
 def test_no_contact_line_without_file(tmp_path, fake):
@@ -139,8 +142,8 @@ def test_no_contact_line_without_file(tmp_path, fake):
     ws = load_workbook(p)['D-1']
     assert ws.cell(row=2, column=len(o.STOP_COLUMNS)).value is None
     f = tmp_path / 'contact.txt'
-    f.write_text('\n  Call Test Person  \n', encoding='utf-8')
-    assert o.read_contact_line(f) == 'Call Test Person'
+    f.write_text("\n  Call Test Person  \n\n when done \n", encoding="utf-8")
+    assert o.read_contact_line(f) == "Call Test Person\nwhen done"
 
 
 def test_no_not_routed_tab_when_all_routed(tmp_path, fake):
